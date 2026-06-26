@@ -333,6 +333,14 @@ export class RoomAmbiance extends Container {
     // Furniture scales up generously on bigger screens.
     const fs = Math.max(1.0, Math.min(2.0, Math.min(w, h) / 460));
 
+    // On phones the room furniture would crowd the table — keep only the
+    // backdrop and the soft floor glow under the table.
+    const compact = w < 768 || h < 560;
+    for (const o of [this.picture, this.plant, this.lamp, this.lampGlow, this.clock,
+      this.slot, this.juke, this.bar, this.neon, this.neonChains]) {
+      o.visible = !compact;
+    }
+
     // Backdrop
     const g = this.backdrop;
     g.clear();

@@ -21,6 +21,8 @@ export class GameScene extends Container {
   private dealerPuckSeat = -1;
   private shakeT = 0;
   private shakeMag = 0;
+  private sliderW = 320;
+  private presetsAllowed = true;
 
   private assets: AssetGenerator;
   private audio: AudioSystem;
@@ -346,9 +348,9 @@ export class GameScene extends Container {
 
     // Stage + hand info pinned to the very top edge, clear of the seats.
     this.stageText.x = cx;
-    this.stageText.y = l.isMobile ? 16 : 24;
+    this.stageText.y = l.isMobile ? 15 : 24;
     this.handNumText.x = cx;
-    this.handNumText.y = l.isMobile ? 34 : 46;
+    this.handNumText.y = l.isMobile ? 32 : 46;
 
     // Pot label high in the felt; the chip pile sits well below it (the badge
     // and chips never overlap).
@@ -364,14 +366,23 @@ export class GameScene extends Container {
 
     this.layoutCommunityCards();
 
-    // Buttons. CHECK and CALL are mutually exclusive, so they share one slot:
-    // [ FOLD ] [ CHECK / CALL ] [ RAISE ] [ ALL-IN ]
+    // ---- Bottom control deck (fills the reserved controlsTop..bottom band) ----
+    const deckTop = l.controlsTop;
+    const deckH = l.height - deckTop;
+    const deckW = Math.min(l.width - (l.isMobile ? 8 : 40), l.isMobile ? 480 : 560);
+    const deckLeft = cx - deckW / 2;
+    this.controlBar.clear();
+    this.controlBar.roundRect(deckLeft, deckTop, deckW, deckH + 10, 18).fill({ color: 0x120c1f, alpha: 0.9 });
+    this.controlBar.roundRect(deckLeft, deckTop, deckW, 16, 18).fill({ color: 0xffffff, alpha: 0.03 });
+    this.controlBar.roundRect(deckLeft, deckTop, deckW, deckH + 10, 18).stroke({ width: 2, color: PAL.railHi });
+
+    const innerW = deckW - (l.isMobile ? 14 : 30);
+    // Action buttons row at the very bottom: [FOLD] [CHECK/CALL] [RAISE] [ALL-IN]
     const btnY = l.buttonBarY;
-    const btnW = l.isMobile ? 74 : 112;
-    const gap = l.isMobile ? 8 : 14;
+    const gap = l.isMobile ? 7 : 14;
     const slots = 4;
-    const totalW = btnW * slots + gap * (slots - 1);
-    const startX = cx - totalW / 2;
+    const btnW = (innerW - gap * (slots - 1)) / slots;
+    const startX = cx - innerW / 2;
     const slotX = (i: number) => startX + i * (btnW + gap);
     this.foldBtn.x = slotX(0);
     this.checkBtn.x = slotX(1);
@@ -383,58 +394,54 @@ export class GameScene extends Container {
       b.bg.width = btnW;
     }
 
-    // Control deck panel behind the presets + slider + action buttons
-    const sliderW = l.isMobile ? 220 : 340;
-    const deckW = Math.max(totalW, sliderW) + 56;
-    const deckLeft = cx - deckW / 2;
-    const deckTop = btnY - (l.isMobile ? 76 : 96);
-    const deckH = l.height - deckTop - 6;
-    this.controlBar.clear();
-    this.controlBar.roundRect(deckLeft, deckTop, deckW, deckH, 18).fill({ color: 0x120c1f, alpha: 0.88 });
-    this.controlBar.roundRect(deckLeft, deckTop, deckW, 16, 18).fill({ color: 0xffffff, alpha: 0.03 });
-    this.controlBar.roundRect(deckLeft, deckTop, deckW, deckH, 18).stroke({ width: 2, color: PAL.railHi });
-
-    // Bet-size presets row
+    // Bet-size presets + slider live between the deck top and the buttons.
+    // Presets are dropped in landscape-mobile where vertical space is scarce.
+    this.presetsAllowed = !l.isMobile || l.isPortrait;
+    this.sliderW = Math.min(innerW, l.isMobile ? 240 : 340);
     const pGap = 8;
-    const pW = (sliderW - pGap * 2) / 3;
-    const presetX = cx - sliderW / 2;
-    const presetY = deckTop + 10;
+    const pW = (this.sliderW - pGap * 2) / 3;
+    const presetX = cx - this.sliderW / 2;
+    const presetY = deckTop + (l.isMobile ? 8 : 12);
     for (let i = 0; i < this.presets.length; i++) {
       this.presets[i].x = presetX + i * (pW + pGap);
       this.presets[i].y = presetY;
       this.presets[i].bg.width = pW;
     }
-
-    // Slider
     this.drawSlider();
 
-    this.nextHandBtn.x = cx - 80;
-    this.nextHandBtn.y = btnY - 4;
-    this.rebuyBtn.x = cx - 80;
-    this.rebuyBtn.y = btnY - 4;
-    this.rematchBtn.x = cx - 80;
-    this.rematchBtn.y = btnY - 4;
-    this.exitBtn.x = l.width - 84;
-    this.exitBtn.y = 12;
+    // End-of-hand buttons share the action-row slot (centred).
+    const eobX = cx - 80;
+    this.nextHandBtn.x = eobX; this.nextHandBtn.y = btnY - 2;
+    this.rebuyBtn.x = eobX; this.rebuyBtn.y = btnY - 2;
+    this.rematchBtn.x = eobX; this.rematchBtn.y = btnY - 2;
 
-    // Emote bar on the right edge, vertically centred.
-    this.emoteBar.x = l.width - 28;
-    this.emoteBar.y = cy - 108;
+    // Exit button (compact on mobile), pinned top-right.
+    const exW = l.isMobile ? 54 : 70;
+    this.exitBtn.bg.width = exW;
+    this.exitBtn.x = l.width - exW - 10;
+    this.exitBtn.y = 10;
 
-    // "Your hand" readout, just above the control deck.
+    this.layoutEmoteBar(l);
+
+    // "Your hand" readout: above the deck normally, but tucked INSIDE the deck
+    // in landscape-mobile (no presets there) so it clears the low bottom seat.
     this.handHintText.x = cx;
-    this.handHintText.y = deckTop - 16;
+    this.handHintText.y = (l.isMobile && !l.isPortrait) ? deckTop + 14 : deckTop - (l.isMobile ? 11 : 16);
+    this.handHintText.style.fontSize = l.isMobile ? 13 : 15;
 
-    // Winner banner, floated near the top (above the table) so it never covers
-    // the board, pot, or players.
-    this.winnerBanner.position.set(cx, Math.max(66, cy - ry - 8));
-    const bw = Math.min(l.width - 60, 460);
+    // Winner banner, floated near the top (above the table).
+    this.winnerBanner.position.set(cx, Math.max(l.topBarH + 28, cy - ry - 8));
+    const bScale = l.isMobile ? 0.66 : 1;
+    this.winnerBannerText.scale.set(bScale);
+    this.winnerSubText.scale.set(bScale);
+    const bw = Math.min(l.width - 24, l.isMobile ? 330 : 460);
+    const bh = l.isMobile ? 74 : 104;
     this.winnerBannerBg.clear();
-    this.winnerBannerBg.roundRect(-bw / 2, -52, bw, 104, 16).fill({ color: 0x140d22, alpha: 0.92 });
-    this.winnerBannerBg.roundRect(-bw / 2, -52, bw, 104, 16).stroke({ width: 3, color: PAL.gold });
-    this.winnerBannerBg.roundRect(-bw / 2 + 5, -47, bw - 10, 94, 13).stroke({ width: 1, color: 0xfff1b0, alpha: 0.5 });
-    this.winnerBannerText.y = -14;
-    this.winnerSubText.y = 22;
+    this.winnerBannerBg.roundRect(-bw / 2, -bh / 2, bw, bh, 16).fill({ color: 0x140d22, alpha: 0.92 });
+    this.winnerBannerBg.roundRect(-bw / 2, -bh / 2, bw, bh, 16).stroke({ width: 3, color: PAL.gold });
+    this.winnerBannerBg.roundRect(-bw / 2 + 5, -bh / 2 + 5, bw - 10, bh - 10, 13).stroke({ width: 1, color: 0xfff1b0, alpha: 0.5 });
+    this.winnerBannerText.y = l.isMobile ? -10 : -14;
+    this.winnerSubText.y = l.isMobile ? 16 : 22;
 
     this.drawBadges();
     this.positionDeck();
@@ -526,9 +533,9 @@ export class GameScene extends Container {
 
   private drawSlider(): void {
     const l = this.layout;
-    const sliderW = l.isMobile ? 200 : 320;
+    const sliderW = this.sliderW;
     const sliderX = l.centerX - sliderW / 2;
-    const y = l.buttonBarY - 34;
+    const y = l.buttonBarY - (l.isMobile ? 26 : 34);
     this.raiseSlider.clear();
     this.raiseSlider.roundRect(sliderX - 4, y - 4, sliderW + 8, 20, 8).fill({ color: 0x000000, alpha: 0.001 }); // hit area
     this.raiseSlider.roundRect(sliderX, y, sliderW, 12, 6).fill(0x14101e);
@@ -588,7 +595,9 @@ export class GameScene extends Container {
     this.potLabel.text = `POT $${totalPot}`;
 
     this.stageText.text = state.stage.toUpperCase();
-    this.handNumText.text = `HAND #${state.handNumber}  ·  BLINDS $${state.smallBlind}/$${state.bigBlind}`;
+    this.handNumText.text = this.layout?.isMobile
+      ? `BLINDS $${state.smallBlind}/$${state.bigBlind}`
+      : `HAND #${state.handNumber}  ·  BLINDS $${state.smallBlind}/$${state.bigBlind}`;
     this.messageText.text = state.message;
     this.drawBadges();
 
@@ -650,6 +659,35 @@ export class GameScene extends Container {
       this.seats[i].setActive(i === state.currentIndex && inHand && state.stage !== 'handover' && state.stage !== 'showdown');
     }
     this.updateDealerPuck();
+  }
+
+  // Emote bar: a vertical column on the right edge for desktop; a compact
+  // horizontal strip in the top-left corner for mobile (fewer buttons so it
+  // never collides with the centred stage pill or the table).
+  private layoutEmoteBar(l: Layout): void {
+    const btns = this.emoteBar.children as Container[];
+    if (l.isMobile) {
+      const shown = 3, step = 27;
+      for (let i = 0; i < btns.length; i++) {
+        const on = i < shown;
+        btns[i].visible = on;
+        btns[i].scale.set(0.66);
+        btns[i].x = i * step;
+        btns[i].y = 0;
+      }
+      // Clear of the top-left options gear (DOM) and the centred stage pill.
+      this.emoteBar.x = 46;
+      this.emoteBar.y = 18;
+    } else {
+      for (let i = 0; i < btns.length; i++) {
+        btns[i].visible = true;
+        btns[i].scale.set(1);
+        btns[i].x = 0;
+        btns[i].y = i * 42;
+      }
+      this.emoteBar.x = l.width - 28;
+      this.emoteBar.y = l.centerY - 108;
+    }
   }
 
   // A single dealer button that slides across the table when the button moves.
@@ -822,7 +860,8 @@ export class GameScene extends Container {
     this.raiseSliderFill.visible = showRaiseUI;
     this.raiseKnob.visible = showRaiseUI;
     this.raiseAmountText.visible = false;
-    for (const p of this.presets) { p.visible = showRaiseUI; if (showRaiseUI) p.setEnabled(true); }
+    const showPresets = showRaiseUI && this.presetsAllowed;
+    for (const p of this.presets) { p.visible = showPresets; if (showPresets) p.setEnabled(true); }
 
     this.updateSliderFill();
   }
@@ -830,9 +869,9 @@ export class GameScene extends Container {
   private updateSliderFill(): void {
     if (!this.layout) return;
     const l = this.layout;
-    const sliderW = l.isMobile ? 200 : 320;
+    const sliderW = this.sliderW;
     const sliderX = l.centerX - sliderW / 2;
-    const y = l.buttonBarY - 34;
+    const y = l.buttonBarY - (l.isMobile ? 26 : 34);
     const lo = this.toCall + this.minRaise;
     const range = this.maxBet - lo;
     const ratio = range > 0 ? Math.max(0, Math.min(1, (this.raiseAmount - lo) / range)) : 0;

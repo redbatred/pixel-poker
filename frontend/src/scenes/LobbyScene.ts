@@ -139,8 +139,12 @@ export class LobbyScene extends Container {
       this.studs.addChild(sp);
     }
 
-    this.title.position.set(cx, l.isMobile ? 26 : 40);
-    this.modeText.position.set(cx, l.isMobile ? 50 : 70);
+    // On mobile the top corners hold the options gear (left) and BACK (right),
+    // so the title drops below them and shrinks to fit a narrow screen.
+    this.title.scale.set(l.isMobile ? 0.62 : 1);
+    this.modeText.scale.set(l.isMobile ? 0.85 : 1);
+    this.title.position.set(cx, l.isMobile ? 72 : 40);
+    this.modeText.position.set(cx, l.isMobile ? 92 : 70);
     this.infoText.position.set(cx, cy);
 
     for (let i = 0; i < this.seatNodes.length; i++) {
@@ -151,7 +155,9 @@ export class LobbyScene extends Container {
     }
 
     this.startBtn.position.set(cx - 100, l.height - (l.isMobile ? 60 : 72));
-    this.backBtn.position.set(24, 18);
+    // BACK sits top-right on mobile (the options gear occupies the top-left).
+    if (l.isMobile) { this.backBtn.bg.width = 78; this.backBtn.position.set(l.width - 88, 10); }
+    else { this.backBtn.bg.width = 100; this.backBtn.position.set(24, 18); }
 
     this.refresh();
   }

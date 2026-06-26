@@ -468,10 +468,15 @@ export class MenuScene extends Container {
   }
 
   private recomputeCam(): void {
-    const focusScale = Math.max(0.5, Math.min(1.25, Math.min(this.w / 1040, this.h / 720)));
+    // Landscape phones are short — reference a smaller design height so the
+    // station isn't shrunk to a cramped size, and lift the camera so the
+    // buttons/readout (which sit below the station origin) stay on-screen.
+    const landscapeMobile = this.h < 560 && this.w > this.h;
+    const refH = landscapeMobile ? 540 : 720;
+    const focusScale = Math.max(0.5, Math.min(1.25, Math.min(this.w / 1040, this.h / refH)));
     this.tgtScale = focusScale;
     this.tgtX = this.w / 2 - this.focusIndex * SPACING * focusScale;
-    this.tgtY = this.h * 0.52;
+    this.tgtY = (landscapeMobile ? this.h * 0.42 : this.h * 0.52) - (landscapeMobile ? focusScale * 40 : 0);
   }
 
   private applyCam(): void {

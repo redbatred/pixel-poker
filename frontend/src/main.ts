@@ -31,6 +31,7 @@ class Game {
   private playerName = '';
   private playerId = '';
   private nameChip?: HTMLDivElement;
+  private optionsBtn?: HTMLDivElement;
   private sfxOn = true;
   private crtOn = true;
 
@@ -257,6 +258,25 @@ class Game {
     btn.title = 'Options';
     btn.onclick = () => this.showOptionsModal();
     document.body.appendChild(btn);
+    this.optionsBtn = btn;
+    this.placeChrome();
+  }
+
+  // Reposition the always-on DOM controls (name chip + options gear) so they
+  // never sit on top of the canvas UI. On phones the bottom is the control deck
+  // and the top corners are taken, so the gear moves to the top-left and the
+  // name chip (redundant with the seat label) is hidden — name editing stays
+  // reachable from the Options panel.
+  private placeChrome(): void {
+    const w = this.app?.screen.width ?? window.innerWidth;
+    const h = this.app?.screen.height ?? window.innerHeight;
+    const mobile = w < 768 || h < 560;
+    if (this.optionsBtn) {
+      const s = this.optionsBtn.style;
+      if (mobile) { s.top = '8px'; s.left = '8px'; s.right = 'auto'; s.bottom = 'auto'; }
+      else { s.bottom = '12px'; s.right = '14px'; s.top = 'auto'; s.left = 'auto'; }
+    }
+    if (this.nameChip) this.nameChip.style.display = mobile ? 'none' : '';
   }
 
   private showOptionsModal(): void {
@@ -289,6 +309,19 @@ class Game {
     row('Music', () => this.audio.isMusicOn(), () => this.audio.toggleMusic());
     row('Sound FX', () => this.sfxOn, () => { this.sfxOn = !this.sfxOn; this.audio.setEnabled(this.sfxOn); });
     row('CRT effect', () => this.crtOn, () => { this.crtOn = !this.crtOn; if (this.overlay) this.overlay.visible = this.crtOn; });
+
+    // Change-name (the standalone name chip is hidden on mobile).
+    const nameRow = document.createElement('div');
+    nameRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:12px';
+    const nl = document.createElement('span');
+    nl.textContent = 'Name';
+    nl.style.cssText = 'color:#d8d0ea;font-size:15px';
+    const nb = document.createElement('button');
+    nb.textContent = (this.playerName || 'Set') + ' ✎';
+    nb.style.cssText = 'font-family:inherit;font-size:13px;font-weight:bold;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:7px 12px;border-radius:8px;cursor:pointer;border:2px solid #6a4a9e;color:#ffd24d;background:#26262f';
+    nb.onclick = () => { document.body.removeChild(overlay); this.showNameModal(false); };
+    nameRow.appendChild(nl); nameRow.appendChild(nb);
+    box.appendChild(nameRow);
 
     const close = document.createElement('button');
     close.textContent = 'CLOSE';
@@ -398,8 +431,13 @@ class Game {
           if (this.gameScene && !this.lobbyScene) { this.forgetSeat(); this.showMenu(); break; }
           this.lobbyScene?.setState(msg.state);
         } else {
-          // A hand is running. If we're still in the lobby, enter the game.
-          if (!this.gameScene) this.showGame();
+          // A hand is running. Only enter the game if we actually hold a seat —
+          // otherwise (e.g. we just exited to the menu while bots play on) the
+          // broadcast would wrongly drag us back into a spectator view.
+          if (!this.gameScene) {
+            if (this.mySeat < 0) break;
+            this.showGame();
+          }
           this.gameScene!.setState(msg.state);
         }
         break;
@@ -461,6 +499,7 @@ class Game {
     if (this.menuScene) this.menuScene.layout(w, h);
     if (this.lobbyScene) this.lobbyScene.layout_();
     if (this.gameScene) this.gameScene.layout_();
+    this.placeChrome();
     this.updateOverlay();
   }
 }
