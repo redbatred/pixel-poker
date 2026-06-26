@@ -65,7 +65,7 @@ export class PlayerSeat extends Container {
 
     this.nameText = new Text({
       text: '',
-      style: { fontFamily: '"Courier New", monospace', fontSize: 12, fill: PAL.gold, fontWeight: 'bold' },
+      style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 12, fill: PAL.gold, fontWeight: 'bold' },
     });
     this.nameText.x = -24;
     this.nameText.y = -12;
@@ -74,7 +74,7 @@ export class PlayerSeat extends Container {
 
     this.chipsText = new Text({
       text: '',
-      style: { fontFamily: '"Courier New", monospace', fontSize: 14, fill: 0xffffff, fontWeight: 'bold' },
+      style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 14, fill: 0xffffff, fontWeight: 'bold' },
     });
     this.chipsText.x = -24;
     this.chipsText.y = 6;
@@ -87,7 +87,7 @@ export class PlayerSeat extends Container {
     this.actionBg = new Graphics();
     this.actionText = new Text({
       text: '',
-      style: { fontFamily: '"Courier New", monospace', fontSize: 11, fill: 0xffffff, fontWeight: 'bold' },
+      style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 11, fill: 0xffffff, fontWeight: 'bold' },
     });
     this.actionText.anchor.set(0.5);
     this.actionText.resolution = 2;
@@ -107,7 +107,7 @@ export class PlayerSeat extends Container {
     this.betText = new Text({
       text: '',
       style: {
-        fontFamily: '"Courier New", monospace', fontSize: 12, fill: PAL.gold, fontWeight: 'bold',
+        fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 12, fill: PAL.gold, fontWeight: 'bold',
         stroke: { color: 0x000000, width: 3 },
       },
     });

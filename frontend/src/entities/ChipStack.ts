@@ -23,7 +23,7 @@ export class ChipStack extends Container {
     this.labelText = new Text({
       text: '',
       style: {
-        fontFamily: '"Courier New", monospace', fontSize: 12, fill: 0xffffff,
+        fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 12, fill: 0xffffff,
         align: 'center', fontWeight: 'bold', stroke: { color: 0x000000, width: 3 },
       },
     });

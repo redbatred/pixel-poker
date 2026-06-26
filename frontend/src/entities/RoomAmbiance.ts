@@ -131,7 +131,7 @@ export class RoomAmbiance extends Container {
     this.neonFrame = new Graphics();
     this.neonText = new Text({
       text: '♠ ROYALE ♦',
-      style: { fontFamily: '"Courier New", monospace', fontSize: 20, fill: 0xffd0e8, fontWeight: 'bold', letterSpacing: 1 },
+      style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 20, fill: 0xffd0e8, fontWeight: 'bold', letterSpacing: 1 },
     });
     this.neonText.anchor.set(0.5); this.neonText.resolution = 2;
     this.neon.addChild(this.neonGlow, this.neonFrame, this.neonText);

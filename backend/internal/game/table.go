@@ -71,6 +71,7 @@ type TableState struct {
 	LastAction     *ActionMsg `json:"lastAction,omitempty"`
 	Winners        []int      `json:"winners"`
 	Message        string     `json:"message"`
+	HandHint       string     `json:"handHint,omitempty"`
 }
 
 // ActionMsg describes a player action for broadcast.
@@ -696,5 +697,14 @@ func (t *Table) Snapshot(humanSeat int) *TableState {
 		players = append(players, &cp)
 	}
 	state.Players = players
+
+	// Hand hint: the requesting player's current best 5-card hand (post-flop).
+	if humanSeat >= 0 && humanSeat < 9 {
+		me := t.Players[humanSeat]
+		if me != nil && len(me.HoleCards) == 2 && len(t.CommunityCards) >= 3 {
+			all := append(append([]Card{}, me.HoleCards...), t.CommunityCards...)
+			state.HandHint = EvaluateBest(all).Rank.String()
+		}
+	}
 	return state
 }

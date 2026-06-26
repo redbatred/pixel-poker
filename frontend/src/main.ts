@@ -67,6 +67,19 @@ class Game {
       this.app.canvas.style.imageRendering = 'pixelated';
       log('PixiJS app initialized.');
 
+      // Load the UI webfont BEFORE rendering any text (PixiJS caches the font at
+      // first render). Falls back to Courier if the network is unavailable.
+      log('Loading fonts...');
+      try {
+        await Promise.race([
+          Promise.all([
+            (document as any).fonts.load('700 24px "Pixelify Sans"'),
+            (document as any).fonts.load('400 24px "Pixelify Sans"'),
+          ]).then(() => (document as any).fonts.ready),
+          new Promise((r) => setTimeout(r, 2500)),
+        ]);
+      } catch { /* use fallback font */ }
+
       // Generate assets
       log('Generating assets...');
       this.assets = new AssetGenerator(this.app);

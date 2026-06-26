@@ -102,7 +102,7 @@ export class MenuScene extends Container {
 
     this.titleText = new Text({
       text: 'PIXEL POKER',
-      style: { fontFamily: '"Courier New", monospace', fontSize: 30, fontWeight: 'bold', fill: PAL.gold, letterSpacing: 3, stroke: { color: 0x2a1300, width: 5 } },
+      style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 30, fontWeight: 'bold', fill: PAL.gold, letterSpacing: 3, stroke: { color: 0x2a1300, width: 5 } },
     });
     this.titleText.anchor.set(0.5);
     this.titleText.resolution = 2;
@@ -110,7 +110,7 @@ export class MenuScene extends Container {
 
     this.stationLabel = new Text({
       text: '',
-      style: { fontFamily: '"Courier New", monospace', fontSize: 24, fontWeight: 'bold', fill: 0xffffff, letterSpacing: 4, stroke: { color: 0x140d22, width: 5 } },
+      style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 24, fontWeight: 'bold', fill: 0xffffff, letterSpacing: 4, stroke: { color: 0x140d22, width: 5 } },
     });
     this.stationLabel.anchor.set(0.5);
     this.stationLabel.resolution = 2;
@@ -118,7 +118,7 @@ export class MenuScene extends Container {
 
     this.hintText = new Text({
       text: '◄ ►  EXPLORE     ·     ENTER  DEAL',
-      style: { fontFamily: '"Courier New", monospace', fontSize: 12, fill: 0x9b7ed0, letterSpacing: 1 },
+      style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 12, fill: 0x9b7ed0, letterSpacing: 1 },
     });
     this.hintText.anchor.set(0.5);
     this.hintText.resolution = 2;
@@ -188,7 +188,7 @@ export class MenuScene extends Container {
     onlineBtn.onClick = () => { this.audio.buttonClick(); this.onPlay?.('online', this.botCount); };
     node.addChild(localBtn, onlineBtn);
     this.dealReadout = new Text({
-      text: '', style: { fontFamily: '"Courier New", monospace', fontSize: 13, fill: 0xc9aaff, letterSpacing: 1 },
+      text: '', style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 13, fill: 0xc9aaff, letterSpacing: 1 },
     });
     this.dealReadout.anchor.set(0.5);
     this.dealReadout.resolution = 2;
@@ -224,7 +224,7 @@ export class MenuScene extends Container {
     }
     // big count
     this.oppCountText = new Text({
-      text: '4', style: { fontFamily: '"Courier New", monospace', fontSize: 64, fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x140d22, width: 6 } },
+      text: '4', style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 64, fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x140d22, width: 6 } },
     });
     this.oppCountText.anchor.set(0.5);
     this.oppCountText.resolution = 2;
@@ -391,12 +391,12 @@ export class MenuScene extends Container {
     g.roundRect(-w / 2 - 8, -h / 2 - 8, w + 16, h + 16, 10).stroke({ width: 3, color: PAL.goldDeep });
     g.roundRect(-w / 2, -h / 2, w, h, 6).fill(0x161024);
     node.addChild(g);
-    const title = new Text({ text: 'HAND RANKINGS', style: { fontFamily: '"Courier New", monospace', fontSize: 18, fontWeight: 'bold', fill: PAL.gold, letterSpacing: 2 } });
+    const title = new Text({ text: 'HAND RANKINGS', style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 18, fontWeight: 'bold', fill: PAL.gold, letterSpacing: 2 } });
     title.anchor.set(0.5); title.resolution = 2; title.position.set(0, -h / 2 + 22);
     node.addChild(title);
     const ranks = ['Royal Flush', 'Straight Flush', 'Four of a Kind', 'Full House', 'Flush', 'Straight', 'Three of a Kind', 'Two Pair', 'One Pair', 'High Card'];
     for (let i = 0; i < ranks.length; i++) {
-      const row = new Text({ text: `${i + 1}.  ${ranks[i]}`, style: { fontFamily: '"Courier New", monospace', fontSize: 15, fill: i < 3 ? 0xffd0e8 : 0xd8d0ea } });
+      const row = new Text({ text: `${i + 1}.  ${ranks[i]}`, style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 15, fill: i < 3 ? 0xffd0e8 : 0xd8d0ea } });
       row.anchor.set(0, 0.5); row.resolution = 2;
       row.position.set(-w / 2 + 26, -h / 2 + 58 + i * 25);
       node.addChild(row);

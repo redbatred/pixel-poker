@@ -66,6 +66,7 @@ export interface TableState {
   lastAction?: ActionMsg;
   winners: number[];
   message: string;
+  handHint?: string;
 }
 
 export interface ServerMessage {

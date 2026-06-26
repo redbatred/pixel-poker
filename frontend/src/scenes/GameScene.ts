@@ -44,6 +44,11 @@ export class GameScene extends Container {
   private stagePill: Graphics;
   private stageText: Text;
   private handNumText: Text;
+  private handHintText: Text;
+  private winnerBanner: Container;
+  private winnerBannerBg: Graphics;
+  private winnerBannerText: Text;
+  private winnerSubText: Text;
 
   private controlBar: Graphics;
   private foldBtn: PixiButton;
@@ -124,7 +129,7 @@ export class GameScene extends Container {
     this.potLabel = new Text({
       text: 'POT $0',
       style: {
-        fontFamily: '"Courier New", monospace', fontSize: 18, fill: PAL.gold,
+        fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 18, fill: PAL.gold,
         align: 'center', fontWeight: 'bold', stroke: { color: 0x000000, width: 4 },
       },
     });
@@ -136,7 +141,7 @@ export class GameScene extends Container {
     this.addChild(this.stagePill);
     this.stageText = new Text({
       text: '',
-      style: { fontFamily: '"Courier New", monospace', fontSize: 15, fill: 0xc9aaff, align: 'center', fontWeight: 'bold', letterSpacing: 2 },
+      style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 15, fill: 0xc9aaff, align: 'center', fontWeight: 'bold', letterSpacing: 2 },
     });
     this.stageText.anchor.set(0.5);
     this.stageText.resolution = 2;
@@ -144,16 +149,25 @@ export class GameScene extends Container {
 
     this.handNumText = new Text({
       text: '',
-      style: { fontFamily: '"Courier New", monospace', fontSize: 12, fill: 0x7a6a9e, align: 'center' },
+      style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 12, fill: 0x7a6a9e, align: 'center' },
     });
     this.handNumText.anchor.set(0.5);
     this.handNumText.resolution = 2;
     this.addChild(this.handNumText);
 
+    // "Your current hand" readout (post-flop), shown above the control deck.
+    this.handHintText = new Text({
+      text: '',
+      style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 15, fill: PAL.gold, fontWeight: 'bold', letterSpacing: 1, stroke: { color: 0x000000, width: 4 } },
+    });
+    this.handHintText.anchor.set(0.5);
+    this.handHintText.resolution = 2;
+    this.addChild(this.handHintText);
+
     this.messageText = new Text({
       text: '',
       style: {
-        fontFamily: '"Courier New", monospace', fontSize: 16, fill: 0xffffff,
+        fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 16, fill: 0xffffff,
         align: 'center', stroke: { color: 0x000000, width: 4 },
       },
     });
@@ -214,7 +228,7 @@ export class GameScene extends Container {
     this.addChild(this.raiseKnob);
     this.raiseAmountText = new Text({
       text: '$0',
-      style: { fontFamily: '"Courier New", monospace', fontSize: 13, fill: PAL.gold, fontWeight: 'bold', stroke: { color: 0x000000, width: 3 } },
+      style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 13, fill: PAL.gold, fontWeight: 'bold', stroke: { color: 0x000000, width: 3 } },
     });
     this.raiseAmountText.anchor.set(0.5);
     this.raiseAmountText.resolution = 2;
@@ -237,6 +251,23 @@ export class GameScene extends Container {
       this.presets.push(b);
       this.addChild(b);
     }
+
+    // Winner banner (hidden until showdown)
+    this.winnerBanner = new Container();
+    this.winnerBanner.visible = false;
+    this.winnerBannerBg = new Graphics();
+    this.winnerBannerText = new Text({
+      text: '', style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 30, fontWeight: 'bold', fill: PAL.gold, letterSpacing: 2, stroke: { color: 0x2a1300, width: 6 } },
+    });
+    this.winnerBannerText.anchor.set(0.5);
+    this.winnerBannerText.resolution = 2;
+    this.winnerSubText = new Text({
+      text: '', style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 16, fontWeight: 'bold', fill: 0xffffff, letterSpacing: 1 },
+    });
+    this.winnerSubText.anchor.set(0.5);
+    this.winnerSubText.resolution = 2;
+    this.winnerBanner.addChild(this.winnerBannerBg, this.winnerBannerText, this.winnerSubText);
+    this.addChild(this.winnerBanner);
   }
 
   private setRaiseAmount(amount: number): void {
@@ -332,6 +363,20 @@ export class GameScene extends Container {
     this.nextHandBtn.y = btnY - 4;
     this.exitBtn.x = l.width - 84;
     this.exitBtn.y = 12;
+
+    // "Your hand" readout, just above the control deck.
+    this.handHintText.x = cx;
+    this.handHintText.y = deckTop - 16;
+
+    // Winner banner, in the upper felt so the highlighted board stays visible.
+    this.winnerBanner.position.set(cx, cy - ry * 0.3);
+    const bw = Math.min(l.width - 60, 460);
+    this.winnerBannerBg.clear();
+    this.winnerBannerBg.roundRect(-bw / 2, -52, bw, 104, 16).fill({ color: 0x140d22, alpha: 0.92 });
+    this.winnerBannerBg.roundRect(-bw / 2, -52, bw, 104, 16).stroke({ width: 3, color: PAL.gold });
+    this.winnerBannerBg.roundRect(-bw / 2 + 5, -47, bw - 10, 94, 13).stroke({ width: 1, color: 0xfff1b0, alpha: 0.5 });
+    this.winnerBannerText.y = -14;
+    this.winnerSubText.y = 22;
 
     this.drawBadges();
     this.positionDeck();
@@ -489,6 +534,15 @@ export class GameScene extends Container {
     this.messageText.text = state.message;
     this.drawBadges();
 
+    // "Your hand" hint (post-flop, during play only).
+    const inPlay = state.stage !== 'showdown' && state.stage !== 'handover' && state.stage !== 'idle';
+    if (state.handHint && inPlay) {
+      this.handHintText.text = `YOUR HAND · ${state.handHint.toUpperCase()}`;
+      this.handHintText.visible = true;
+    } else {
+      this.handHintText.visible = false;
+    }
+
     if (state.lastAction && state.lastAction.seatIndex !== this.prevActionSeat) {
       this.onPlayerAction(state.lastAction.seatIndex, state.lastAction.action, state.lastAction.amount);
       this.prevActionSeat = state.lastAction.seatIndex;
@@ -511,6 +565,7 @@ export class GameScene extends Container {
             this.audio.win();
           }
         }
+        this.showWinnerBanner(state);
       }
     }
 
@@ -573,6 +628,29 @@ export class GameScene extends Container {
     this.anim.tween(seat.scale, { x: s * 1.16, y: s * 1.16 }, 0.16, Easings.outCubic, () => {
       this.anim.tween(seat.scale, { x: s, y: s }, 0.4, Easings.outElastic);
     });
+  }
+
+  private showWinnerBanner(state: TableState): void {
+    const winners = state.winners.map((w) => state.players[w]).filter(Boolean) as NonNullable<typeof state.players[number]>[];
+    if (winners.length === 0) return;
+    const names = winners.map((p) => p.name).join(' & ');
+    const hand = winners[0].handResult?.rank;
+    this.winnerBannerText.text = winners.length > 1 ? 'SPLIT POT' : `${names.toUpperCase()} WINS`;
+    this.winnerSubText.text = hand ? `with ${hand}` : (state.message || '');
+    this.addChild(this.winnerBanner); // bring above dynamically-added cards/chips
+    this.winnerBanner.visible = true;
+    this.winnerBanner.alpha = 0;
+    this.winnerBanner.scale.set(0.6);
+    this.anim.kill(this.winnerBanner);
+    this.anim.kill(this.winnerBanner.scale);
+    this.anim.tween(this.winnerBanner, { alpha: 1 }, 0.25, Easings.outCubic);
+    this.anim.tween(this.winnerBanner.scale, { x: 1, y: 1 }, 0.45, Easings.outBack);
+  }
+
+  private hideWinnerBanner(): void {
+    this.anim.kill(this.winnerBanner);
+    this.anim.kill(this.winnerBanner.scale);
+    this.winnerBanner.visible = false;
   }
 
   // Send the player's action and immediately lock the controls for snappy
@@ -694,6 +772,8 @@ export class GameScene extends Container {
     if (to === 'preflop') {
       this.audio.shuffle();
       this.winShown = false;
+      this.hideWinnerBanner();
+      this.handHintText.visible = false;
       for (const c of this.communityCards) { this.anim.kill(c); this.removeChild(c); c.destroy(); }
       this.communityCards = [];
       for (let i = 0; i < 9; i++) this.seats[i].highlightWinningCards(null);

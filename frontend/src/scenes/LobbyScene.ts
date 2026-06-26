@@ -43,15 +43,15 @@ export class LobbyScene extends Container {
     this.studs = new Container();
     this.addChild(this.studs);
 
-    this.title = new Text({ text: 'CHOOSE YOUR SEAT', style: { fontFamily: '"Courier New", monospace', fontSize: 28, fontWeight: 'bold', fill: PAL.gold, letterSpacing: 3, stroke: { color: 0x2a1300, width: 5 } } });
+    this.title = new Text({ text: 'CHOOSE YOUR SEAT', style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 28, fontWeight: 'bold', fill: PAL.gold, letterSpacing: 3, stroke: { color: 0x2a1300, width: 5 } } });
     this.title.anchor.set(0.5); this.title.resolution = 2;
     this.addChild(this.title);
 
-    this.modeText = new Text({ text: '', style: { fontFamily: '"Courier New", monospace', fontSize: 14, fontWeight: 'bold', fill: 0xc9aaff, letterSpacing: 2 } });
+    this.modeText = new Text({ text: '', style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 14, fontWeight: 'bold', fill: 0xc9aaff, letterSpacing: 2 } });
     this.modeText.anchor.set(0.5); this.modeText.resolution = 2;
     this.addChild(this.modeText);
 
-    this.infoText = new Text({ text: '', style: { fontFamily: '"Courier New", monospace', fontSize: 13, fill: 0x9b7ed0 } });
+    this.infoText = new Text({ text: '', style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 13, fill: 0x9b7ed0 } });
     this.infoText.anchor.set(0.5); this.infoText.resolution = 2;
     this.addChild(this.infoText);
 
@@ -61,9 +61,9 @@ export class LobbyScene extends Container {
       node.eventMode = 'static';
       node.cursor = 'pointer';
       const plate = new Graphics();
-      const label = new Text({ text: '', style: { fontFamily: '"Courier New", monospace', fontSize: 13, fontWeight: 'bold', fill: 0xffffff } });
+      const label = new Text({ text: '', style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 13, fontWeight: 'bold', fill: 0xffffff } });
       label.anchor.set(0.5); label.resolution = 2; label.y = -6;
-      const sub = new Text({ text: '', style: { fontFamily: '"Courier New", monospace', fontSize: 10, fill: 0x9b7ed0 } });
+      const sub = new Text({ text: '', style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 10, fill: 0x9b7ed0 } });
       sub.anchor.set(0.5); sub.resolution = 2; sub.y = 9;
       node.addChild(plate, label, sub);
       node.on('pointertap', () => this.onSeatTap(i));

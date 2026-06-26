@@ -35,7 +35,7 @@ export class PixiButton extends Container {
     });
 
     const style = {
-      fontFamily: '"Courier New", monospace',
+      fontFamily: '"Pixelify Sans", "Courier New", monospace',
       fontSize: 15,
       align: 'center' as const,
       fontWeight: 'bold' as const,
