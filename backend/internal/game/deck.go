@@ -33,6 +33,22 @@ func (d *Deck) Shuffle() {
 	}
 }
 
+// Remove deletes the given cards from the deck (used by local "cheats" so a
+// forced card is never also dealt at random). Cards not present are ignored.
+func (d *Deck) Remove(cards []Card) {
+	for _, rc := range cards {
+		if rc.Rank == 0 {
+			continue
+		}
+		for i, c := range d.cards {
+			if c == rc {
+				d.cards = append(d.cards[:i], d.cards[i+1:]...)
+				break
+			}
+		}
+	}
+}
+
 // Draw removes and returns the top card. Returns ok=false if empty.
 func (d *Deck) Draw() (Card, bool) {
 	if len(d.cards) == 0 {

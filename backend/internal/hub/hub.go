@@ -13,16 +13,29 @@ import (
 
 // ClientMessage is a message received from a client.
 type ClientMessage struct {
-	Type    string `json:"type"`
-	Seat    int    `json:"seat,omitempty"`
-	Action  string `json:"action,omitempty"`
-	Amount  int    `json:"amount,omitempty"`
-	Name    string `json:"name,omitempty"`
-	Id      string `json:"id,omitempty"`
-	Avatar  int    `json:"avatar,omitempty"`
-	NumBots int    `json:"numBots,omitempty"`
-	Mode    string `json:"mode,omitempty"`
-	Emoji   string `json:"emoji,omitempty"`
+	Type    string    `json:"type"`
+	Seat    int       `json:"seat,omitempty"`
+	Action  string    `json:"action,omitempty"`
+	Amount  int       `json:"amount,omitempty"`
+	Name    string    `json:"name,omitempty"`
+	Id      string    `json:"id,omitempty"`
+	Avatar  int       `json:"avatar,omitempty"`
+	NumBots int       `json:"numBots,omitempty"`
+	Mode    string    `json:"mode,omitempty"`
+	Emoji   string    `json:"emoji,omitempty"`
+	Cheat   *CheatMsg `json:"cheat,omitempty"`
+}
+
+// CheatMsg carries forced cards for local-only "cheats". Each card uses the
+// frontend {rank,suit} shape; a slot may be omitted/zero to stay random.
+type CheatMsg struct {
+	Hole  []CheatHoleEntry `json:"hole"`
+	Board []game.Card      `json:"board"`
+}
+
+type CheatHoleEntry struct {
+	Seat  int         `json:"seat"`
+	Cards []game.Card `json:"cards"`
 }
 
 // ServerMessage is a message sent to clients. Seat is always serialized (no
@@ -153,9 +166,47 @@ func (h *Hub) HandleMessage(client *Client, data []byte) {
 		h.handleRebuy(client)
 	case "reconnect":
 		h.reconnectSeat(client, msg)
+	case "setCheat":
+		h.handleSetCheat(msg)
+	case "clearCheat":
+		h.table.CheatHole = nil
+		h.table.CheatBoard = nil
 	case "emote":
 		h.relayEmote(client, msg)
 	}
+}
+
+// handleSetCheat stores forced cards for the next/ongoing hands. Local mode
+// only; duplicate or out-of-range cards are dropped so the table stays valid.
+func (h *Hub) handleSetCheat(msg ClientMessage) {
+	if h.mode != "local" || msg.Cheat == nil {
+		return
+	}
+	used := map[game.Card]bool{}
+	keep := func(c game.Card) game.Card {
+		if c.Rank < 2 || c.Rank > 14 || c.Suit < 0 || c.Suit > 3 || used[c] {
+			return game.Card{}
+		}
+		used[c] = true
+		return c
+	}
+	hole := map[int][]game.Card{}
+	for _, e := range msg.Cheat.Hole {
+		if e.Seat < 0 || e.Seat >= 9 {
+			continue
+		}
+		cs := make([]game.Card, len(e.Cards))
+		for i, c := range e.Cards {
+			cs[i] = keep(c)
+		}
+		hole[e.Seat] = cs
+	}
+	board := make([]game.Card, len(msg.Cheat.Board))
+	for i, c := range msg.Cheat.Board {
+		board[i] = keep(c)
+	}
+	h.table.CheatHole = hole
+	h.table.CheatBoard = board
 }
 
 // handleRematch resets every seated player's stack and deals a fresh game.

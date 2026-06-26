@@ -87,8 +87,16 @@ export interface ServerMessage {
   emoji?: string;
 }
 
+// Forced-card "cheat" payload (local mode only). rank 0 / suit 0 means "leave
+// this slot random".
+export interface CheatCard { rank: number; suit: number; }
+export interface CheatPayload {
+  hole: { seat: number; cards: CheatCard[] }[];
+  board: CheatCard[];
+}
+
 export interface ClientMessage {
-  type: 'start' | 'action' | 'nextHand' | 'exit' | 'takeSeat' | 'leaveSeat' | 'emote' | 'rematch' | 'rebuy' | 'reconnect';
+  type: 'start' | 'action' | 'nextHand' | 'exit' | 'takeSeat' | 'leaveSeat' | 'emote' | 'rematch' | 'rebuy' | 'reconnect' | 'setCheat' | 'clearCheat';
   action?: string;
   amount?: number;
   numBots?: number;
@@ -98,6 +106,7 @@ export interface ClientMessage {
   avatar?: number;
   mode?: string;
   emoji?: string;
+  cheat?: CheatPayload;
 }
 
 export const HAND_RANK_NAMES = [

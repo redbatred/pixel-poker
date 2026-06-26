@@ -7,7 +7,7 @@ import { AudioSystem } from './systems/AudioSystem';
 import { AnimationManager } from './systems/AnimationManager';
 import { LayoutManager } from './systems/LayoutManager';
 import { WSClient } from './systems/WSClient';
-import { TableState, ServerMessage } from './types';
+import { TableState, ServerMessage, CheatCard, RANK_LABELS, SUIT_SYMBOLS } from './types';
 
 class Game {
   private app: Application;
@@ -32,6 +32,10 @@ class Game {
   private playerId = '';
   private nameChip?: HTMLDivElement;
   private optionsBtn?: HTMLDivElement;
+  // Local "cheats": preset cards. cheatHole[seat] = [slot0, slot1]; cheatBoard
+  // = 5 slots. null = leave random. Persisted so reopening shows the picks.
+  private cheatHole: Record<number, (CheatCard | null)[]> = {};
+  private cheatBoard: (CheatCard | null)[] = [null, null, null, null, null];
   private sfxOn = true;
   private crtOn = true;
 
@@ -323,14 +327,199 @@ class Game {
     nameRow.appendChild(nl); nameRow.appendChild(nb);
     box.appendChild(nameRow);
 
+    // Cheats — local games only (preset your & the bots' cards).
+    if (this.mode === 'local' && this.gameScene) {
+      const cheat = document.createElement('button');
+      cheat.textContent = '🎴 CHEATS';
+      cheat.style.cssText = 'margin-top:6px;width:100%;font-family:inherit;font-size:15px;font-weight:bold;color:#2a1300;background:linear-gradient(#ffd95e,#c28a16);border:2px solid #fff0b8;border-radius:10px;padding:9px 0;cursor:pointer';
+      cheat.onclick = () => { document.body.removeChild(overlay); this.showCheatsModal(); };
+      box.appendChild(cheat);
+    }
+
     const close = document.createElement('button');
     close.textContent = 'CLOSE';
-    close.style.cssText = 'margin-top:14px;width:100%;font-family:inherit;font-size:15px;font-weight:bold;color:#fff;background:#4a3a66;border:2px solid #6a4a9e;border-radius:10px;padding:9px 0;cursor:pointer';
+    close.style.cssText = 'margin-top:8px;width:100%;font-family:inherit;font-size:15px;font-weight:bold;color:#fff;background:#4a3a66;border:2px solid #6a4a9e;border-radius:10px;padding:9px 0;cursor:pointer';
     close.onclick = () => document.body.removeChild(overlay);
     box.appendChild(close);
     overlay.appendChild(box);
     overlay.onclick = (e) => { if (e.target === overlay) document.body.removeChild(overlay); };
     document.body.appendChild(overlay);
+  }
+
+  private cheatLabel(c: CheatCard): string {
+    return (RANK_LABELS[c.rank] || '?') + (SUIT_SYMBOLS[c.suit] || '');
+  }
+  private cheatColor(c: CheatCard): string {
+    return c.suit === 1 || c.suit === 2 ? '#e63946' : '#161024';
+  }
+  // All cards already chosen across every slot (so the picker can grey them
+  // out), optionally excluding the slot currently being edited.
+  private cheatUsed(except: CheatCard | null): Set<string> {
+    const used = new Set<string>();
+    const add = (c: CheatCard | null) => {
+      if (c && !(except && c.rank === except.rank && c.suit === except.suit)) used.add(c.rank + '-' + c.suit);
+    };
+    for (const k in this.cheatHole) this.cheatHole[k].forEach(add);
+    this.cheatBoard.forEach(add);
+    return used;
+  }
+
+  private showCheatsModal(): void {
+    const st = this.lastState;
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;background:rgba(8,5,16,0.82);font-family:"Pixelify Sans","Courier New",monospace;padding:12px';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#15102a;border:3px solid #ffd24d;border-radius:16px;padding:18px 18px 16px;width:min(420px,94vw);max-height:88vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,0.6)';
+    overlay.appendChild(box);
+    overlay.onclick = (e) => { if (e.target === overlay) document.body.removeChild(overlay); };
+
+    // A single card slot button; clicking opens the picker.
+    const slotBtn = (cur: CheatCard | null, onPick: (c: CheatCard | null) => void) => {
+      const b = document.createElement('button');
+      b.style.cssText = 'width:46px;height:40px;border-radius:8px;font-family:inherit;font-size:17px;font-weight:bold;cursor:pointer;border:2px solid #6a4a9e;background:' +
+        (cur ? '#f4ecd8' : '#241a3a') + ';color:' + (cur ? this.cheatColor(cur) : '#7a6aa0');
+      b.textContent = cur ? this.cheatLabel(cur) : '—';
+      b.onclick = () => this.openCardPicker(cur, onPick);
+      return b;
+    };
+    const labelEl = (text: string, w = 70) => {
+      const s = document.createElement('span');
+      s.textContent = text;
+      s.style.cssText = `color:#d8d0ea;font-size:13px;font-weight:bold;width:${w}px;flex:0 0 ${w}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`;
+      return s;
+    };
+    const rowEl = () => {
+      const r = document.createElement('div');
+      r.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:8px';
+      return r;
+    };
+
+    const render = () => {
+      box.innerHTML = '';
+      const title = document.createElement('div');
+      title.style.cssText = 'color:#ffd24d;font-size:19px;font-weight:bold;letter-spacing:2px;text-align:center;margin-bottom:4px';
+      title.textContent = '🎴 CHEATS · LOCAL';
+      const sub = document.createElement('div');
+      sub.style.cssText = 'color:#9b7ed0;font-size:11px;text-align:center;margin-bottom:14px;line-height:1.4';
+      sub.textContent = 'Preset cards for the next hands. Tap a slot to choose. Empty slots stay random. Repeats every hand until cleared.';
+      box.appendChild(title); box.appendChild(sub);
+
+      // Board (5 community slots)
+      const br = rowEl();
+      br.appendChild(labelEl('BOARD', 56));
+      for (let i = 0; i < 5; i++) {
+        const idx = i;
+        br.appendChild(slotBtn(this.cheatBoard[idx], (c) => { this.cheatBoard[idx] = c; render(); }));
+      }
+      box.appendChild(br);
+
+      const div = document.createElement('div');
+      div.style.cssText = 'height:1px;background:#3a2a5e;margin:6px 0 12px';
+      box.appendChild(div);
+
+      // Seated players
+      let any = false;
+      for (let s = 0; s < 9; s++) {
+        const p = st?.players[s];
+        if (!p) continue;
+        any = true;
+        if (!this.cheatHole[s]) this.cheatHole[s] = [null, null];
+        const r = rowEl();
+        r.appendChild(labelEl(s === this.mySeat ? 'YOU' : p.name, 56));
+        for (let i = 0; i < 2; i++) {
+          const slot = i;
+          r.appendChild(slotBtn(this.cheatHole[s][slot], (c) => { this.cheatHole[s][slot] = c; render(); }));
+        }
+        box.appendChild(r);
+      }
+      if (!any) {
+        const m = document.createElement('div');
+        m.style.cssText = 'color:#9b7ed0;font-size:13px;text-align:center;margin:8px 0';
+        m.textContent = 'Start a local hand to set player cards.';
+        box.appendChild(m);
+      }
+
+      // Footer
+      const foot = document.createElement('div');
+      foot.style.cssText = 'display:flex;gap:8px;margin-top:14px';
+      const mkBtn = (text: string, bg: string, fg: string, bd: string, fn: () => void) => {
+        const b = document.createElement('button');
+        b.textContent = text;
+        b.style.cssText = `flex:1;font-family:inherit;font-size:14px;font-weight:bold;padding:10px 0;border-radius:9px;cursor:pointer;color:${fg};background:${bg};border:2px solid ${bd}`;
+        b.onclick = fn;
+        return b;
+      };
+      foot.appendChild(mkBtn('CLEAR', '#26262f', '#ff9aa6', '#8f1d2a', () => {
+        this.cheatHole = {}; this.cheatBoard = [null, null, null, null, null];
+        this.ws.send({ type: 'clearCheat' });
+        render();
+      }));
+      foot.appendChild(mkBtn('APPLY', 'linear-gradient(#ffd95e,#c28a16)', '#2a1300', '#fff0b8', () => {
+        this.applyCheats();
+        document.body.removeChild(overlay);
+      }));
+      box.appendChild(foot);
+      const close = mkBtn('CLOSE', '#4a3a66', '#fff', '#6a4a9e', () => document.body.removeChild(overlay));
+      close.style.marginTop = '8px';
+      close.style.width = '100%';
+      box.appendChild(close);
+    };
+
+    render();
+    document.body.appendChild(overlay);
+  }
+
+  // Grid picker: 4 suits × 13 ranks, with already-used cards greyed out.
+  private openCardPicker(current: CheatCard | null, onPick: (c: CheatCard | null) => void): void {
+    const used = this.cheatUsed(current);
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:140;display:flex;align-items:center;justify-content:center;background:rgba(8,5,16,0.8);font-family:"Pixelify Sans","Courier New",monospace;padding:10px';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#15102a;border:3px solid #6a4a9e;border-radius:14px;padding:14px;width:min(460px,96vw);box-shadow:0 10px 40px rgba(0,0,0,0.6)';
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(13,1fr);gap:4px';
+    const ranks = [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2];
+    for (let suit = 0; suit < 4; suit++) {
+      for (const rank of ranks) {
+        const c: CheatCard = { rank, suit };
+        const taken = used.has(rank + '-' + suit);
+        const cell = document.createElement('button');
+        cell.textContent = this.cheatLabel(c);
+        cell.disabled = taken;
+        cell.style.cssText = 'height:34px;border-radius:6px;font-family:inherit;font-size:13px;font-weight:bold;cursor:' +
+          (taken ? 'default' : 'pointer') + ';border:1px solid #4a3a66;background:' +
+          (taken ? '#201838' : '#f4ecd8') + ';color:' + (taken ? '#473a63' : this.cheatColor(c)) + ';opacity:' + (taken ? '0.4' : '1');
+        if (!taken) cell.onclick = () => { onPick(c); document.body.removeChild(overlay); };
+        grid.appendChild(cell);
+      }
+    }
+    box.appendChild(grid);
+    const foot = document.createElement('div');
+    foot.style.cssText = 'display:flex;gap:8px;margin-top:12px';
+    const clr = document.createElement('button');
+    clr.textContent = 'CLEAR SLOT';
+    clr.style.cssText = 'flex:1;font-family:inherit;font-size:13px;font-weight:bold;padding:9px 0;border-radius:8px;cursor:pointer;color:#ff9aa6;background:#26262f;border:2px solid #8f1d2a';
+    clr.onclick = () => { onPick(null); document.body.removeChild(overlay); };
+    const cancel = document.createElement('button');
+    cancel.textContent = 'CANCEL';
+    cancel.style.cssText = 'flex:1;font-family:inherit;font-size:13px;font-weight:bold;padding:9px 0;border-radius:8px;cursor:pointer;color:#fff;background:#4a3a66;border:2px solid #6a4a9e';
+    cancel.onclick = () => document.body.removeChild(overlay);
+    foot.appendChild(clr); foot.appendChild(cancel);
+    box.appendChild(foot);
+    overlay.appendChild(box);
+    overlay.onclick = (e) => { if (e.target === overlay) document.body.removeChild(overlay); };
+    document.body.appendChild(overlay);
+  }
+
+  private applyCheats(): void {
+    const hole: { seat: number; cards: CheatCard[] }[] = [];
+    for (const k in this.cheatHole) {
+      const seat = +k;
+      const cards = this.cheatHole[seat].map((c) => (c ? { rank: c.rank, suit: c.suit } : { rank: 0, suit: 0 }));
+      if (cards.some((c) => c.rank)) hole.push({ seat, cards });
+    }
+    const board = this.cheatBoard.map((c) => (c ? { rank: c.rank, suit: c.suit } : { rank: 0, suit: 0 }));
+    this.ws.send({ type: 'setCheat', cheat: { hole, board } });
   }
 
   private clearScenes(): void {

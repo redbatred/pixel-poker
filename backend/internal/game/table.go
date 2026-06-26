@@ -56,26 +56,26 @@ type Pot struct {
 
 // TableState is a serializable snapshot of the table for clients.
 type TableState struct {
-	Stage          Stage      `json:"stage"`
-	Players        []*Player  `json:"players"`
-	CommunityCards []Card     `json:"communityCards"`
-	Pots           []Pot      `json:"pots"`
-	CurrentPot     int        `json:"currentPot"`
-	CurrentBet     int        `json:"currentBet"`
-	MinRaise       int        `json:"minRaise"`
-	DealerIndex      int      `json:"dealerIndex"`
-	CurrentIndex     int      `json:"currentIndex"` // seat whose turn it is
-	SmallBlindIndex  int      `json:"smallBlindIndex"`
-	BigBlindIndex    int      `json:"bigBlindIndex"`
-	SmallBlind       int      `json:"smallBlind"`
-	BigBlind         int      `json:"bigBlind"`
-	HandNumber       int      `json:"handNumber"`
-	LastAction     *ActionMsg `json:"lastAction,omitempty"`
-	Winners        []int      `json:"winners"`
-	Message        string     `json:"message"`
-	HandHint       string     `json:"handHint,omitempty"`
-	GameOver       bool       `json:"gameOver,omitempty"`
-	Champion       int        `json:"champion"`
+	Stage           Stage      `json:"stage"`
+	Players         []*Player  `json:"players"`
+	CommunityCards  []Card     `json:"communityCards"`
+	Pots            []Pot      `json:"pots"`
+	CurrentPot      int        `json:"currentPot"`
+	CurrentBet      int        `json:"currentBet"`
+	MinRaise        int        `json:"minRaise"`
+	DealerIndex     int        `json:"dealerIndex"`
+	CurrentIndex    int        `json:"currentIndex"` // seat whose turn it is
+	SmallBlindIndex int        `json:"smallBlindIndex"`
+	BigBlindIndex   int        `json:"bigBlindIndex"`
+	SmallBlind      int        `json:"smallBlind"`
+	BigBlind        int        `json:"bigBlind"`
+	HandNumber      int        `json:"handNumber"`
+	LastAction      *ActionMsg `json:"lastAction,omitempty"`
+	Winners         []int      `json:"winners"`
+	Message         string     `json:"message"`
+	HandHint        string     `json:"handHint,omitempty"`
+	GameOver        bool       `json:"gameOver,omitempty"`
+	Champion        int        `json:"champion"`
 }
 
 // ActionMsg describes a player action for broadcast.
@@ -87,13 +87,13 @@ type ActionMsg struct {
 
 // Table manages a single poker table with up to 9 seats.
 type Table struct {
-	Players        [9]*Player
-	Deck           *Deck
-	CommunityCards []Card
-	Pots           []Pot
-	CurrentPot     int
-	CurrentBet     int
-	MinRaise       int
+	Players         [9]*Player
+	Deck            *Deck
+	CommunityCards  []Card
+	Pots            []Pot
+	CurrentPot      int
+	CurrentBet      int
+	MinRaise        int
 	DealerIndex     int
 	CurrentIndex    int
 	SmallBlindIndex int
@@ -104,10 +104,15 @@ type Table struct {
 	HandNumber      int
 	GameOver        bool
 	Champion        int
-	rng            *rand.Rand
-	LastAction     *ActionMsg
-	Winners        []int
-	Message        string
+	rng             *rand.Rand
+	LastAction      *ActionMsg
+	Winners         []int
+	Message         string
+	// Local "cheats": forced cards. CheatHole[seat] holds up to 2 cards and
+	// CheatBoard holds up to 5; a Card with Rank 0 means "leave random". These
+	// persist across hands until changed/cleared (local mode only).
+	CheatHole  map[int][]Card
+	CheatBoard []Card
 	// Callbacks for the hub to broadcast state and request actions.
 	OnStateChange  func()
 	OnPlayerAction func(seat int) // called when it's a human player's turn
@@ -217,6 +222,16 @@ func (t *Table) StartHand() bool {
 	// Build and shuffle deck.
 	t.Deck.Reset()
 	t.Deck.Shuffle()
+	// Local cheats: pull any forced cards out of the deck so they aren't also
+	// dealt at random elsewhere.
+	if len(t.CheatHole) > 0 || len(t.CheatBoard) > 0 {
+		var forced []Card
+		for _, cs := range t.CheatHole {
+			forced = append(forced, cs...)
+		}
+		forced = append(forced, t.CheatBoard...)
+		t.Deck.Remove(forced)
+	}
 
 	// Post blinds.
 	sbSeat := t.nextActiveSeat(t.DealerIndex)
@@ -227,13 +242,16 @@ func (t *Table) StartHand() bool {
 	t.postBlind(bbSeat, t.BigBlind)
 	t.CurrentBet = t.BigBlind
 
-	// Deal 2 hole cards to each active player.
+	// Deal 2 hole cards to each active player (honoring any forced cards).
 	for round := 0; round < 2; round++ {
 		seat := t.nextActiveSeat(t.DealerIndex)
 		for i := 0; i < len(active); i++ {
-			c, ok := t.Deck.Draw()
+			c, ok := t.forcedHole(seat, round)
 			if !ok {
-				break
+				c, ok = t.Deck.Draw()
+				if !ok {
+					break
+				}
 			}
 			t.Players[seat].HoleCards = append(t.Players[seat].HoleCards, c)
 			t.Players[seat].Status = StatusActive
@@ -484,23 +502,46 @@ func (t *Table) advanceStage() {
 	t.notifyTurn()
 }
 
-// dealCommunity deals n community cards.
+// dealCommunity deals n community cards (honoring any forced board cards).
 func (t *Table) dealCommunity(n int) {
 	for i := 0; i < n; i++ {
-		c, ok := t.Deck.Draw()
+		c, ok := t.forcedBoard(len(t.CommunityCards))
 		if !ok {
-			break
+			c, ok = t.Deck.Draw()
+			if !ok {
+				break
+			}
 		}
 		t.CommunityCards = append(t.CommunityCards, c)
 	}
 }
 
+// forcedHole returns the cheat card for a seat's hole-card slot, if set.
+func (t *Table) forcedHole(seat, idx int) (Card, bool) {
+	cs, ok := t.CheatHole[seat]
+	if !ok || idx >= len(cs) || cs[idx].Rank == 0 {
+		return Card{}, false
+	}
+	return cs[idx], true
+}
+
+// forcedBoard returns the cheat card for a community-card position, if set.
+func (t *Table) forcedBoard(pos int) (Card, bool) {
+	if pos >= len(t.CheatBoard) || t.CheatBoard[pos].Rank == 0 {
+		return Card{}, false
+	}
+	return t.CheatBoard[pos], true
+}
+
 // runOutBoard deals remaining community cards when all players are all-in.
 func (t *Table) runOutBoard() {
 	for len(t.CommunityCards) < 5 {
-		c, ok := t.Deck.Draw()
+		c, ok := t.forcedBoard(len(t.CommunityCards))
 		if !ok {
-			break
+			c, ok = t.Deck.Draw()
+			if !ok {
+				break
+			}
 		}
 		t.CommunityCards = append(t.CommunityCards, c)
 	}
@@ -704,12 +745,12 @@ func (t *Table) notifyTurn() {
 // Snapshot returns a serializable state for clients.
 func (t *Table) Snapshot(humanSeat int) *TableState {
 	state := &TableState{
-		Stage:          t.Stage,
-		CommunityCards: t.CommunityCards,
-		Pots:           t.Pots,
-		CurrentPot:     t.CurrentPot,
-		CurrentBet:     t.CurrentBet,
-		MinRaise:       t.MinRaise,
+		Stage:           t.Stage,
+		CommunityCards:  t.CommunityCards,
+		Pots:            t.Pots,
+		CurrentPot:      t.CurrentPot,
+		CurrentBet:      t.CurrentBet,
+		MinRaise:        t.MinRaise,
 		DealerIndex:     t.DealerIndex,
 		CurrentIndex:    t.CurrentIndex,
 		SmallBlindIndex: t.SmallBlindIndex,
@@ -717,11 +758,11 @@ func (t *Table) Snapshot(humanSeat int) *TableState {
 		SmallBlind:      t.SmallBlind,
 		BigBlind:        t.BigBlind,
 		HandNumber:      t.HandNumber,
-		LastAction:     t.LastAction,
-		Winners:        t.Winners,
-		Message:        t.Message,
-		GameOver:       t.GameOver,
-		Champion:       t.Champion,
+		LastAction:      t.LastAction,
+		Winners:         t.Winners,
+		Message:         t.Message,
+		GameOver:        t.GameOver,
+		Champion:        t.Champion,
 	}
 	// Copy players, hiding hole cards unless showdown or it's the human's own cards.
 	players := make([]*Player, 0, 9)
