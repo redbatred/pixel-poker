@@ -368,8 +368,9 @@ export class GameScene extends Container {
     this.handHintText.x = cx;
     this.handHintText.y = deckTop - 16;
 
-    // Winner banner, in the upper felt so the highlighted board stays visible.
-    this.winnerBanner.position.set(cx, cy - ry * 0.3);
+    // Winner banner, floated near the top (above the table) so it never covers
+    // the board, pot, or players.
+    this.winnerBanner.position.set(cx, Math.max(66, cy - ry - 8));
     const bw = Math.min(l.width - 60, 460);
     this.winnerBannerBg.clear();
     this.winnerBannerBg.roundRect(-bw / 2, -52, bw, 104, 16).fill({ color: 0x140d22, alpha: 0.92 });

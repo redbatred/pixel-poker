@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/redjonmezani/test_game/backend/internal/api"
 	"github.com/redjonmezani/test_game/backend/internal/hub"
@@ -37,7 +38,7 @@ func main() {
 	if err != nil {
 		log.Printf("warning: frontend assets not found: %v", err)
 	} else {
-		mux.Handle("/", http.FileServer(http.FS(assetsSub)))
+		mux.Handle("/", cacheControl(http.FileServer(http.FS(assetsSub))))
 	}
 
 	addr := ":" + *port
@@ -46,4 +47,17 @@ func main() {
 		log.Printf("server error: %v", err)
 		os.Exit(1)
 	}
+}
+
+// cacheControl serves hashed assets as long-lived/immutable and HTML as
+// no-cache, so a redeploy never leaves a client on a stale index.html.
+func cacheControl(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		h.ServeHTTP(w, r)
+	})
 }
