@@ -22,7 +22,6 @@ export class PlayerSeat extends Container {
   private betChip: Sprite;
   private betText: Text;
   private stack: ChipStack;
-  private dealerButton: Sprite;
   private blindBadge: Graphics;
   private blindLabel: Text;
   private emoteText: Text;
@@ -128,13 +127,6 @@ export class PlayerSeat extends Container {
     this.stack.position.set(62, 16);
     this.addChild(this.stack);
 
-    // Dealer button
-    this.dealerButton = new Sprite(assets.get('dealer'));
-    this.dealerButton.anchor.set(0.5);
-    this.dealerButton.position.set(48, 22);
-    this.dealerButton.visible = false;
-    this.addChild(this.dealerButton);
-
     // Small/big-blind badge
     this.blindBadge = new Graphics();
     this.blindLabel = new Text({
@@ -160,6 +152,13 @@ export class PlayerSeat extends Container {
     this.emoteText.visible = false;
     this.emoteText.position.set(40, -52);
     this.addChild(this.emoteText);
+  }
+
+  // Delay (seconds) before this seat's hole cards flip up at showdown, so
+  // reveals can be staggered around the table.
+  private revealDelay = 0;
+  public setRevealDelay(d: number): void {
+    this.revealDelay = d;
   }
 
   public setHuman(isHuman: boolean): void {
@@ -193,7 +192,7 @@ export class PlayerSeat extends Container {
     g.roundRect(-62, -22, 124, 48, 10).stroke({ width: 2, color: active ? PAL.gold : PAL.railHi });
   }
 
-  public updatePlayer(player: Player | null, isDealer: boolean, inHand: boolean): void {
+  public updatePlayer(player: Player | null, inHand: boolean): void {
     if (!player) {
       this.visible = false;
       return;
@@ -229,8 +228,6 @@ export class PlayerSeat extends Container {
       this.betText.visible = false;
       this.betChip.visible = false;
     }
-
-    this.dealerButton.visible = isDealer;
 
     // Player's chip pile reflects their current stack
     this.stack.setAmount(folded ? 0 : player.chips);
@@ -273,15 +270,16 @@ export class PlayerSeat extends Container {
       const card = new Card(data.rank, data.suit, this.assets);
       card.setBaseScale(scale);
       if (mode === 'face') {
-        if (reveal) { card.showBack(); card.flipFaceUp(0.45); }
+        if (reveal) { card.showBack(); card.flipFaceUp(0.45, this.revealDelay + i * 0.08); }
         else card.showFace();
       } else {
         card.showBack();
       }
       const dir = i === 0 ? -1 : 1;
       card.x = dir * (cw / 2 + gap / 2);
-      card.rotation = dir * angle;
+      card.setBaseRotation(dir * angle);
       card.y = Math.abs(dir) * 2;
+      if (this.isHuman) card.enableHover();
       this.cardsLayer.addChild(card);
       this.cards.push(card);
     }

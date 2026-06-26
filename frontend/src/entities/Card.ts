@@ -17,11 +17,20 @@ export class Card extends Container {
   private state: CardState = 'hidden';
   private flipProgress = 0;
   private onUpdate?: (dt: number) => void;
+  // Idle/hover "juice"
+  private swayPhase: number;
+  private swayT = 0;
+  private hoverEnabled = false;
+  private hovered = false;
+  private scaleMul = 1;
+  private baseRotation = 0;
 
   constructor(rank: number, suit: number, assets: AssetGenerator) {
     super();
     this.rank = rank;
     this.suit = suit;
+    // Per-card phase so cards don't sway in unison.
+    this.swayPhase = ((rank * 7 + suit * 29) % 100) / 100 * Math.PI * 2;
     const faceTex = assets.get(`card_${rank}_${suit}`);
     const backTex = assets.get('cardBack');
     const hw = assets.cardWidth / 2, hh = assets.cardHeight / 2;
@@ -71,10 +80,12 @@ export class Card extends Container {
     return this.faceSprite.visible;
   }
 
-  public flipFaceUp(duration = 0.4): void {
+  public flipFaceUp(duration = 0.4, delay = 0): void {
     if (this.state === 'faceup') return;
     this.state = 'flipping';
+    let wait = delay;
     this.onUpdate = (dt) => {
+      if (wait > 0) { wait -= dt; return; }
       this.flipProgress = Math.min(1, this.flipProgress + dt / duration);
       this.applyFlip();
       if (this.flipProgress >= 1) {
@@ -100,7 +111,13 @@ export class Card extends Container {
   private baseScale = 1;
   public setBaseScale(s: number): void {
     this.baseScale = s;
-    this.scale.set(s);
+    this.scale.set(s * this.scaleMul);
+  }
+
+  // Resting rotation that idle sway oscillates around (e.g. a hole-card fan).
+  public setBaseRotation(r: number): void {
+    this.baseRotation = r;
+    this.rotation = r;
   }
 
   private applyFlip(): void {
@@ -141,11 +158,36 @@ export class Card extends Container {
     if (!on) this.glow.alpha = 1;
   }
 
+  // Let the player hover this card to lift/inspect it (used for own hole cards).
+  public enableHover(): void {
+    if (this.hoverEnabled) return;
+    this.hoverEnabled = true;
+    this.eventMode = 'static';
+    this.cursor = 'pointer';
+    this.on('pointerover', () => {
+      this.hovered = true;
+      const p = this.parent;
+      if (p) p.setChildIndex(this, p.children.length - 1);
+    });
+    this.on('pointerout', () => { this.hovered = false; });
+  }
+
   public update(dt: number): void {
     this.onUpdate?.(dt);
     if (this.highlighted) {
       this.glowT += dt;
       this.glow.alpha = 0.6 + Math.abs(Math.sin(this.glowT * 3.2)) * 0.4;
+    }
+    // Idle sway + hover lift, only while the card is at rest face-up.
+    if (this.state === 'faceup') {
+      const targetMul = this.hovered ? 1.16 : 1;
+      this.scaleMul += (targetMul - this.scaleMul) * Math.min(1, dt * 14);
+      this.scale.set(this.baseScale * this.scaleMul);
+      let targetRot: number;
+      if (this.hovered) targetRot = 0;
+      else if (this.highlighted) targetRot = this.baseRotation;
+      else targetRot = this.baseRotation + Math.sin((this.swayT += dt) * 1.2 + this.swayPhase) * 0.022;
+      this.rotation += (targetRot - this.rotation) * Math.min(1, dt * 10);
     }
   }
 }

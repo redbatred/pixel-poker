@@ -9,7 +9,7 @@ import { RoomAmbiance } from '../entities/RoomAmbiance';
 import { AudioSystem } from '../systems/AudioSystem';
 import { AnimationManager, Easings } from '../systems/AnimationManager';
 import { Layout, LayoutManager } from '../systems/LayoutManager';
-import { TableState } from '../types';
+import { TableState, HandResult, Card as CardData } from '../types';
 
 export class GameScene extends Container {
   public onAction?: (action: string, amount: number) => void;
@@ -17,6 +17,10 @@ export class GameScene extends Container {
   public onExit?: () => void;
   public onEmote?: (emoji: string) => void;
   private emoteBar!: Container;
+  private dealerPuck!: Sprite;
+  private dealerPuckSeat = -1;
+  private shakeT = 0;
+  private shakeMag = 0;
 
   private assets: AssetGenerator;
   private audio: AudioSystem;
@@ -253,6 +257,12 @@ export class GameScene extends Container {
       this.presets.push(b);
       this.addChild(b);
     }
+
+    // Single dealer button that slides between seats.
+    this.dealerPuck = new Sprite(assets.get('dealer'));
+    this.dealerPuck.anchor.set(0.5);
+    this.dealerPuck.visible = false;
+    this.addChild(this.dealerPuck);
 
     // Emote bar (vertical column on the right edge)
     this.emoteBar = new Container();
@@ -611,23 +621,72 @@ export class GameScene extends Container {
       const player = state.players[i] || null;
       this.seats[i].setHuman(i === this.mySeat);
       this.seats[i].setCardScale(this.layout.cardScale);
-      this.seats[i].updatePlayer(player, i === state.dealerIndex, inHand);
+      this.seats[i].updatePlayer(player, inHand);
       this.seats[i].setBlind(inHand && i === state.smallBlindIndex, inHand && i === state.bigBlindIndex);
       this.seats[i].setActive(i === state.currentIndex && inHand && state.stage !== 'handover' && state.stage !== 'showdown');
     }
+    this.updateDealerPuck();
   }
 
-  // Highlight just the cards that make up the winning hand(s).
+  // A single dealer button that slides across the table when the button moves.
+  private updateDealerPuck(): void {
+    const state = this.state;
+    const di = state?.dealerIndex ?? -1;
+    const inHand = !!state && state.stage !== 'idle';
+    if (!state || di < 0 || di >= 9 || !inHand || !state.players[di]) {
+      this.dealerPuck.visible = false;
+      this.dealerPuckSeat = -1;
+      return;
+    }
+    const seat = this.seats[di];
+    const tx = seat.x + 46 * seat.scale.x;
+    const ty = seat.y + 20 * seat.scale.y;
+    this.dealerPuck.scale.set(seat.scale.x);
+    if (!this.dealerPuck.visible || this.dealerPuckSeat < 0) {
+      this.dealerPuck.visible = true;
+      this.dealerPuck.position.set(tx, ty);
+    } else if (this.dealerPuckSeat !== di) {
+      this.anim.kill(this.dealerPuck);
+      this.anim.tween(this.dealerPuck, { x: tx, y: ty }, 0.5, Easings.outCubic);
+    } else {
+      this.dealerPuck.position.set(tx, ty);
+    }
+    this.dealerPuckSeat = di;
+  }
+
+  // Highlight only the cards that actually DEFINE each winning hand — the pair
+  // for One Pair, the four cards for Two Pair, etc. (not the kickers). Computed
+  // per winner so split pots highlight each winner's own cards correctly.
   private highlightWinningCards(state: TableState): void {
-    const winKeys = new Set<string>();
+    const communityKeys = new Set<string>();
+    const seatKeys: Record<number, Set<string>> = {};
     for (const w of state.winners) {
       const hr = state.players[w]?.handResult;
-      if (hr && hr.cards) for (const c of hr.cards) winKeys.add(`${c.rank}-${c.suit}`);
+      if (!hr || !hr.cards) continue;
+      const keys = new Set(this.definingCards(hr).map((c) => `${c.rank}-${c.suit}`));
+      seatKeys[w] = keys;
+      for (const k of keys) communityKeys.add(k);
     }
-    for (const card of this.communityCards) card.setHighlight(winKeys.has(`${card.rank}-${card.suit}`));
+    for (const card of this.communityCards) card.setHighlight(communityKeys.has(`${card.rank}-${card.suit}`));
     for (let i = 0; i < 9; i++) {
-      this.seats[i].highlightWinningCards(state.winners.includes(i) ? winKeys : null);
+      this.seats[i].highlightWinningCards(seatKeys[i] ?? null);
     }
+  }
+
+  // The subset of a 5-card result that gives the hand its name. Straights,
+  // flushes and full houses use all five; pairs/trips/quads use the matched
+  // ranks; high card uses the single top card.
+  private definingCards(hr: HandResult): CardData[] {
+    const cards = hr.cards ?? [];
+    if (cards.length === 0) return [];
+    const useAll = ['Straight', 'Flush', 'Full House', 'Straight Flush', 'Royal Flush'];
+    if (useAll.includes(hr.rank)) return cards;
+    if (hr.rank === 'High Card') {
+      return [cards.reduce((best, c) => (c.rank > best.rank ? c : best), cards[0])];
+    }
+    const counts = new Map<number, number>();
+    for (const c of cards) counts.set(c.rank, (counts.get(c.rank) ?? 0) + 1);
+    return cards.filter((c) => (counts.get(c.rank) ?? 0) >= 2);
   }
 
   // Fly a few chips from one point to another (bet → pot, pot → winner).
@@ -807,8 +866,21 @@ export class GameScene extends Container {
       this.handHintText.visible = false;
       for (const c of this.communityCards) { this.anim.kill(c); this.removeChild(c); c.destroy(); }
       this.communityCards = [];
-      for (let i = 0; i < 9; i++) this.seats[i].highlightWinningCards(null);
+      for (let i = 0; i < 9; i++) { this.seats[i].highlightWinningCards(null); this.seats[i].setRevealDelay(0); }
       this.dealHoleCards();
+    } else if (to === 'showdown') {
+      // Stagger opponents' card reveals one seat at a time, starting left of us.
+      const st = this.state;
+      if (st) {
+        let order = 0;
+        for (let k = 1; k <= 9; k++) {
+          const i = (this.mySeat + k) % 9;
+          const p = st.players[i];
+          if (i === this.mySeat || !p || p.status === 'folded') continue;
+          this.seats[i].setRevealDelay(order * 0.22);
+          order++;
+        }
+      }
     } else if (to === 'handover') {
       this.audio.potCollect();
     }
@@ -890,12 +962,19 @@ export class GameScene extends Container {
       case 'fold': this.audio.fold(); break;
       case 'check': this.audio.check(); break;
       case 'call': this.audio.chipBet(); break;
-      case 'raise': case 'bet': case 'allin': this.audio.raise(); break;
+      case 'raise': case 'bet': this.audio.raise(); break;
+      case 'allin': this.audio.raise(); this.shake(11); break;
     }
     // Chips slide from the player toward the pot.
     if (amount > 0) {
       this.flyChips(seat.x, seat.y - 6, this.potStack.x, this.potStack.y, Math.ceil(amount / 50));
     }
+  }
+
+  // Brief decaying screen shake (all-ins, big moments).
+  private shake(mag: number): void {
+    this.shakeMag = mag;
+    this.shakeT = 0.4;
   }
 
   public update(dt: number): void {
@@ -938,6 +1017,15 @@ export class GameScene extends Container {
       } else {
         this.seats[i].setTimer(-1, 0);
       }
+    }
+
+    // Decaying screen shake.
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      const m = this.shakeMag * Math.max(0, this.shakeT / 0.4);
+      this.x = Math.sin(this.shakeT * 97) * m;
+      this.y = Math.cos(this.shakeT * 113) * m;
+      if (this.shakeT <= 0) { this.x = 0; this.y = 0; }
     }
   }
 
