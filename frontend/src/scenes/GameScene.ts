@@ -63,6 +63,10 @@ export class GameScene extends Container {
   private raiseBtn: PixiButton;
   private allinBtn: PixiButton;
   private nextHandBtn: PixiButton;
+  private rebuyBtn!: PixiButton;
+  private rematchBtn!: PixiButton;
+  public onRematch?: () => void;
+  public onRebuy?: () => void;
   private exitBtn: PixiButton;
   private raiseSlider: Graphics;
   private raiseSliderFill: Graphics;
@@ -218,6 +222,16 @@ export class GameScene extends Container {
     this.nextHandBtn.onClick = () => { this.audio.buttonClick(); this.onNextHand?.(); };
     this.nextHandBtn.visible = false;
     this.addChild(this.nextHandBtn);
+
+    this.rebuyBtn = new PixiButton(assets, 'REBUY $1000', 160, 44, 'primary');
+    this.rebuyBtn.onClick = () => { this.audio.buttonClick(); this.onRebuy?.(); };
+    this.rebuyBtn.visible = false;
+    this.addChild(this.rebuyBtn);
+
+    this.rematchBtn = new PixiButton(assets, 'REMATCH', 160, 44, 'gold');
+    this.rematchBtn.onClick = () => { this.audio.buttonClick(); this.onRematch?.(); };
+    this.rematchBtn.visible = false;
+    this.addChild(this.rematchBtn);
 
     this.exitBtn = new PixiButton(assets, 'EXIT', 70, 32, 'neutral');
     this.exitBtn.onClick = () => { this.audio.buttonClick(); this.onExit?.(); };
@@ -396,6 +410,10 @@ export class GameScene extends Container {
 
     this.nextHandBtn.x = cx - 80;
     this.nextHandBtn.y = btnY - 4;
+    this.rebuyBtn.x = cx - 80;
+    this.rebuyBtn.y = btnY - 4;
+    this.rematchBtn.x = cx - 80;
+    this.rematchBtn.y = btnY - 4;
     this.exitBtn.x = l.width - 84;
     this.exitBtn.y = 12;
 
@@ -605,12 +623,18 @@ export class GameScene extends Container {
             this.audio.win();
           }
         }
-        this.showWinnerBanner(state);
+        if (state.gameOver) this.showGameOverBanner(state);
+        else this.showWinnerBanner(state);
       }
     }
 
     this.updateActionButtons(state);
-    this.nextHandBtn.visible = state.stage === 'handover';
+    // End-of-hand controls: rematch (game over) / rebuy (I busted) / next hand.
+    const handover = state.stage === 'handover';
+    const meBusted = this.mySeat >= 0 && !!state.players[this.mySeat] && (state.players[this.mySeat]?.chips ?? 0) <= 0;
+    this.rematchBtn.visible = handover && !!state.gameOver;
+    this.rebuyBtn.visible = handover && !state.gameOver && meBusted;
+    this.nextHandBtn.visible = handover && !state.gameOver && !meBusted;
   }
 
   private refreshSeats(): void {
@@ -725,8 +749,20 @@ export class GameScene extends Container {
     if (winners.length === 0) return;
     const names = winners.map((p) => p.name).join(' & ');
     const hand = winners[0].handResult?.rank;
-    this.winnerBannerText.text = winners.length > 1 ? 'SPLIT POT' : `${names.toUpperCase()} WINS`;
-    this.winnerSubText.text = hand ? `with ${hand}` : (state.message || '');
+    this.showBanner(
+      winners.length > 1 ? 'SPLIT POT' : `${names.toUpperCase()} WINS`,
+      hand ? `with ${hand}` : (state.message || ''),
+    );
+  }
+
+  private showGameOverBanner(state: TableState): void {
+    const champ = state.champion >= 0 ? state.players[state.champion]?.name : null;
+    this.showBanner('GAME OVER', champ ? `${champ.toUpperCase()} WINS IT ALL` : (state.message || ''));
+  }
+
+  private showBanner(title: string, sub: string): void {
+    this.winnerBannerText.text = title;
+    this.winnerSubText.text = sub;
     this.addChild(this.winnerBanner); // bring above dynamically-added cards/chips
     this.winnerBanner.visible = true;
     this.winnerBanner.alpha = 0;

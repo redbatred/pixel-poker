@@ -329,7 +329,7 @@ class Game {
     this.lobbyScene = new LobbyScene(this.assets, this.audio, this.layoutMgr);
     this.lobbyScene.onTakeSeat = (seat) => this.ws.send({ type: 'takeSeat', seat, name: this.playerName || 'Player', id: this.playerId });
     this.lobbyScene.onStart = () => this.ws.send({ type: 'start', mode: this.mode, numBots: this.numBots, name: this.playerName || 'Player', id: this.playerId });
-    this.lobbyScene.onBack = () => this.showMenu();
+    this.lobbyScene.onBack = () => { this.forgetSeat(); this.showMenu(); };
     this.app.stage.addChild(this.lobbyScene);
     this.currentScene = this.lobbyScene;
     this.lobbyScene.setMode(mode, numBots);
@@ -343,13 +343,34 @@ class Game {
     this.gameScene = new GameScene(this.assets, this.audio, this.anim, this.layoutMgr);
     this.gameScene.onAction = (action, amount) => this.ws.send({ type: 'action', action, amount });
     this.gameScene.onNextHand = () => this.ws.send({ type: 'nextHand' });
-    this.gameScene.onExit = () => this.showMenu();
+    this.gameScene.onExit = () => { this.forgetSeat(); this.showMenu(); };
     this.gameScene.onEmote = (emoji) => this.ws.send({ type: 'emote', emoji });
+    this.gameScene.onRematch = () => this.ws.send({ type: 'rematch' });
+    this.gameScene.onRebuy = () => this.ws.send({ type: 'rebuy' });
     this.gameScene.setMySeat(this.mySeat);
     this.app.stage.addChild(this.gameScene);
     this.currentScene = this.gameScene;
     this.gameScene.layout_();
     this.onResize();
+  }
+
+  private reconnectTried = false;
+  // Forget our saved seat so a later refresh won't try to reclaim a seat we
+  // intentionally left.
+  private forgetSeat(): void {
+    try { localStorage.removeItem('pp_seat'); } catch { /* ignore */ }
+    this.reconnectTried = true;
+  }
+
+  // After a page refresh, ask the server to restore the seat we held last (by id).
+  private tryReconnect(): void {
+    if (this.reconnectTried) return;
+    this.reconnectTried = true;
+    let saved = '';
+    try { saved = localStorage.getItem('pp_seat') || ''; } catch { /* ignore */ }
+    if (saved !== '' && this.playerId) {
+      this.ws.send({ type: 'reconnect', id: this.playerId });
+    }
   }
 
   private onServerMessage(msg: ServerMessage): void {
@@ -359,13 +380,22 @@ class Game {
           this.mySeat = msg.seat;
           this.lobbyScene?.setMySeat(this.mySeat);
           this.gameScene?.setMySeat(this.mySeat);
+          if (msg.seat >= 0) {
+            try { localStorage.setItem('pp_seat', String(msg.seat)); } catch { /* ignore */ }
+          } else {
+            // Initial lobby welcome — if we were seated before a refresh, try to
+            // reclaim that seat (same player id).
+            this.tryReconnect();
+          }
         }
         break;
       case 'state':
         if (!msg.state) break;
         this.lastState = msg.state;
         if (msg.state.stage === 'idle') {
-          // Lobby/seating state — only the lobby cares.
+          // Lobby/seating state — only the lobby cares. If we're stuck in a game
+          // view (e.g. the table was reset out from under a spectator), bail out.
+          if (this.gameScene && !this.lobbyScene) { this.forgetSeat(); this.showMenu(); break; }
           this.lobbyScene?.setState(msg.state);
         } else {
           // A hand is running. If we're still in the lobby, enter the game.

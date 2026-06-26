@@ -69,6 +69,8 @@ export interface TableState {
   winners: number[];
   message: string;
   handHint?: string;
+  gameOver?: boolean;
+  champion: number;
 }
 
 export interface ServerMessage {
@@ -86,7 +88,7 @@ export interface ServerMessage {
 }
 
 export interface ClientMessage {
-  type: 'start' | 'action' | 'nextHand' | 'exit' | 'takeSeat' | 'leaveSeat' | 'emote';
+  type: 'start' | 'action' | 'nextHand' | 'exit' | 'takeSeat' | 'leaveSeat' | 'emote' | 'rematch' | 'rebuy' | 'reconnect';
   action?: string;
   amount?: number;
   numBots?: number;

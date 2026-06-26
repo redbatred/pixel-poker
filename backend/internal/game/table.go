@@ -74,6 +74,8 @@ type TableState struct {
 	Winners        []int      `json:"winners"`
 	Message        string     `json:"message"`
 	HandHint       string     `json:"handHint,omitempty"`
+	GameOver       bool       `json:"gameOver,omitempty"`
+	Champion       int        `json:"champion"`
 }
 
 // ActionMsg describes a player action for broadcast.
@@ -100,6 +102,8 @@ type Table struct {
 	BigBlind        int
 	Stage           Stage
 	HandNumber      int
+	GameOver        bool
+	Champion        int
 	rng            *rand.Rand
 	LastAction     *ActionMsg
 	Winners        []int
@@ -122,6 +126,7 @@ func NewTable(rng *rand.Rand) *Table {
 		BigBlind:    20,
 		Stage:       StageIdle,
 		DealerIndex: -1,
+		Champion:    -1,
 	}
 }
 
@@ -196,6 +201,8 @@ func (t *Table) StartHand() bool {
 	t.MinRaise = t.BigBlind
 	t.Winners = nil
 	t.Message = ""
+	t.GameOver = false
+	t.Champion = -1
 
 	// Reset all players for the hand.
 	for _, p := range t.Players {
@@ -589,6 +596,27 @@ func (t *Table) goToShowdown() {
 	}
 
 	t.Stage = StageHandOver
+
+	// End of game: if at most one seated player still has chips, crown them.
+	seated, funded, last := 0, 0, -1
+	for _, p := range t.Players {
+		if p == nil {
+			continue
+		}
+		seated++
+		if p.Chips > 0 {
+			funded++
+			last = p.SeatIndex
+		}
+	}
+	if seated >= 2 && funded <= 1 {
+		t.GameOver = true
+		t.Champion = last
+		if last >= 0 && t.Players[last] != nil {
+			t.Message = t.Players[last].Name + " wins it all!"
+		}
+	}
+
 	if t.OnStateChange != nil {
 		t.OnStateChange()
 	}
@@ -692,6 +720,8 @@ func (t *Table) Snapshot(humanSeat int) *TableState {
 		LastAction:     t.LastAction,
 		Winners:        t.Winners,
 		Message:        t.Message,
+		GameOver:       t.GameOver,
+		Champion:       t.Champion,
 	}
 	// Copy players, hiding hole cards unless showdown or it's the human's own cards.
 	players := make([]*Player, 0, 9)

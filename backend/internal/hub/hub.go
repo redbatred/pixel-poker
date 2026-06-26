@@ -63,6 +63,7 @@ type Hub struct {
 	rng         *rand.Rand
 	mode        string // "local" | "online"
 	gameStarted bool
+	resetTimer  *time.Timer // grace window before an abandoned table resets
 }
 
 // New creates a new Hub.
@@ -119,6 +120,9 @@ func (h *Hub) Run() {
 func (h *Hub) Register(client *Client)   { h.register <- client }
 func (h *Hub) Unregister(client *Client) { h.unregister <- client }
 
+// buyIn is the starting (and rebuy/rematch) stack for every player.
+const buyIn = 1000
+
 // HandleMessage processes a message from a client.
 func (h *Hub) HandleMessage(client *Client, data []byte) {
 	var msg ClientMessage
@@ -140,11 +144,77 @@ func (h *Hub) HandleMessage(client *Client, data []byte) {
 	case "action":
 		h.handleAction(client, msg)
 	case "nextHand":
-		if h.gameStarted && h.table.Stage == game.StageHandOver {
+		if h.gameStarted && h.table.Stage == game.StageHandOver && !h.table.GameOver {
 			h.table.StartHand()
 		}
+	case "rematch":
+		h.handleRematch()
+	case "rebuy":
+		h.handleRebuy(client)
+	case "reconnect":
+		h.reconnectSeat(client, msg)
 	case "emote":
 		h.relayEmote(client, msg)
+	}
+}
+
+// handleRematch resets every seated player's stack and deals a fresh game.
+func (h *Hub) handleRematch() {
+	if !h.gameStarted {
+		return
+	}
+	for _, p := range h.table.Players {
+		if p != nil {
+			p.Chips = buyIn
+		}
+	}
+	h.table.HandNumber = 0
+	h.table.GameOver = false
+	h.table.Champion = -1
+	h.table.StartHand()
+}
+
+// handleRebuy tops a busted human back up to the buy-in so they can keep playing.
+func (h *Hub) handleRebuy(client *Client) {
+	if client.Seat < 0 {
+		return
+	}
+	p := h.table.Players[client.Seat]
+	if p == nil || !p.IsHuman || p.Chips > 0 {
+		return
+	}
+	p.Chips = buyIn
+	h.broadcastStateLocked()
+}
+
+// reconnectSeat lets a returning client (same player id) reclaim its seat, even
+// if it was handed to the AI on disconnect.
+func (h *Hub) reconnectSeat(client *Client, msg ClientMessage) {
+	if msg.Id == "" {
+		return
+	}
+	for i, p := range h.table.Players {
+		if p == nil || p.ID != msg.Id {
+			continue
+		}
+		// Don't steal a seat another live client already holds.
+		for c := range h.clients {
+			if c != client && c.Seat == i {
+				return
+			}
+		}
+		h.cancelResetTimer()
+		p.IsHuman = true
+		p.IsBot = false
+		client.Seat = i
+		client.Name = p.Name
+		client.IsHuman = true
+		h.sendTo(client, ServerMessage{Type: "welcome", Seat: i, Mode: h.mode, Started: h.gameStarted})
+		h.broadcastStateLocked()
+		if h.gameStarted && h.table.CurrentIndex == i && p.CanAct() {
+			h.notifyTurnLocked(i)
+		}
+		return
 	}
 }
 
@@ -191,9 +261,14 @@ func (h *Hub) handleLeave(client *Client) {
 // takeSeat claims a free seat for the client (authoritative). Seats cannot be
 // changed once the game has started.
 func (h *Hub) takeSeat(client *Client, msg ClientMessage) {
+	// A game everyone has left is abandoned — reset it so new players can sit.
+	if h.gameStarted && h.humanCount() == 0 {
+		h.resetTable()
+	}
 	if h.gameStarted {
 		return
 	}
+	h.cancelResetTimer()
 	seat := msg.Seat
 	if seat < 0 || seat >= 9 {
 		return
@@ -210,7 +285,7 @@ func (h *Hub) takeSeat(client *Client, msg ClientMessage) {
 	if id == "" {
 		id = client.ID
 	}
-	p := game.NewPlayer(id, name, seat, 1000, true, msg.Avatar)
+	p := game.NewPlayer(id, name, seat, buyIn, true, msg.Avatar)
 	h.table.SeatPlayer(p)
 	client.Seat = seat
 	client.Name = name
@@ -243,10 +318,33 @@ func (h *Hub) releaseSeat(client *Client) {
 		}
 	}
 	if h.humanCount() == 0 {
-		// Nobody human left — reset to a clean lobby.
-		h.resetTable()
+		// Nobody human left — give a short grace window for a refresh/reconnect
+		// before wiping the table.
+		h.scheduleReset()
 	}
 	h.broadcastStateLocked()
+}
+
+// scheduleReset wipes an abandoned table after a grace period, unless a human
+// (re)joins first and cancels it.
+func (h *Hub) scheduleReset() {
+	h.cancelResetTimer()
+	h.resetTimer = time.AfterFunc(12*time.Second, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.resetTimer = nil
+		if h.humanCount() == 0 {
+			h.resetTable()
+			h.broadcastStateLocked()
+		}
+	})
+}
+
+func (h *Hub) cancelResetTimer() {
+	if h.resetTimer != nil {
+		h.resetTimer.Stop()
+		h.resetTimer = nil
+	}
 }
 
 // startGame begins a hand. In local mode empty seats are filled with bots; in
@@ -280,7 +378,7 @@ func (h *Hub) startGame(client *Client, msg ClientMessage) {
 		filled := 0
 		for i := 0; i < 9 && filled < numBots; i++ {
 			if h.table.Players[i] == nil {
-				bot := game.NewBot(game.BotNames[i%len(game.BotNames)], i, 1000, h.rng)
+				bot := game.NewBot(game.BotNames[i%len(game.BotNames)], i, buyIn, h.rng)
 				h.table.SeatPlayer(bot)
 				filled++
 			}
