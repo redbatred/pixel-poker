@@ -31,6 +31,8 @@ class Game {
   private playerName = '';
   private playerId = '';
   private nameChip?: HTMLDivElement;
+  private sfxOn = true;
+  private crtOn = true;
 
   constructor() {
     this.app = new Application();
@@ -102,6 +104,7 @@ class Game {
 
       // Name chip (always visible) + first-time sign-in modal.
       this.buildNameChip();
+      this.buildOptionsButton();
       if (!this.playerName) this.showNameModal(true);
 
       // Game loop
@@ -241,6 +244,62 @@ class Game {
     setTimeout(() => input.focus(), 30);
   }
 
+  // ---- options panel ----
+  private buildOptionsButton(): void {
+    const btn = document.createElement('div');
+    btn.style.cssText = [
+      'position:fixed', 'right:14px', 'bottom:12px', 'z-index:50',
+      'font-size:18px', 'color:#ffd24d', 'background:rgba(20,13,34,0.85)',
+      'border:2px solid #4a3a66', 'border-radius:10px', 'padding:5px 11px',
+      'cursor:pointer', 'user-select:none',
+    ].join(';');
+    btn.textContent = '⚙';
+    btn.title = 'Options';
+    btn.onclick = () => this.showOptionsModal();
+    document.body.appendChild(btn);
+  }
+
+  private showOptionsModal(): void {
+    this.audio.unlock();
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(8,5,16,0.78);font-family:"Pixelify Sans","Courier New",monospace';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#1a1330;border:3px solid #6a4a9e;border-radius:16px;padding:24px 28px;min-width:280px;box-shadow:0 10px 40px rgba(0,0,0,0.6)';
+    box.innerHTML = '<div style="color:#ffd24d;font-size:20px;font-weight:bold;letter-spacing:2px;text-align:center;margin-bottom:18px">OPTIONS</div>';
+
+    const row = (label: string, getOn: () => boolean, toggle: () => void) => {
+      const r = document.createElement('div');
+      r.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:12px';
+      const l = document.createElement('span');
+      l.textContent = label;
+      l.style.cssText = 'color:#d8d0ea;font-size:15px';
+      const t = document.createElement('button');
+      const paint = () => {
+        const on = getOn();
+        t.textContent = on ? 'ON' : 'OFF';
+        t.style.cssText = 'font-family:inherit;font-size:14px;font-weight:bold;width:64px;padding:7px 0;border-radius:8px;cursor:pointer;border:2px solid ' +
+          (on ? '#fff0b8;color:#2a1300;background:linear-gradient(#ffd95e,#c28a16)' : '#4a4a5e;color:#9b7ed0;background:#26262f');
+      };
+      t.onclick = () => { toggle(); paint(); };
+      paint();
+      r.appendChild(l); r.appendChild(t);
+      box.appendChild(r);
+    };
+
+    row('Music', () => this.audio.isMusicOn(), () => this.audio.toggleMusic());
+    row('Sound FX', () => this.sfxOn, () => { this.sfxOn = !this.sfxOn; this.audio.setEnabled(this.sfxOn); });
+    row('CRT effect', () => this.crtOn, () => { this.crtOn = !this.crtOn; if (this.overlay) this.overlay.visible = this.crtOn; });
+
+    const close = document.createElement('button');
+    close.textContent = 'CLOSE';
+    close.style.cssText = 'margin-top:14px;width:100%;font-family:inherit;font-size:15px;font-weight:bold;color:#fff;background:#4a3a66;border:2px solid #6a4a9e;border-radius:10px;padding:9px 0;cursor:pointer';
+    close.onclick = () => document.body.removeChild(overlay);
+    box.appendChild(close);
+    overlay.appendChild(box);
+    overlay.onclick = (e) => { if (e.target === overlay) document.body.removeChild(overlay); };
+    document.body.appendChild(overlay);
+  }
+
   private clearScenes(): void {
     for (const s of [this.menuScene, this.lobbyScene, this.gameScene]) {
       if (s) { this.app.stage.removeChild(s); s.destroy({ children: true }); }
@@ -285,6 +344,7 @@ class Game {
     this.gameScene.onAction = (action, amount) => this.ws.send({ type: 'action', action, amount });
     this.gameScene.onNextHand = () => this.ws.send({ type: 'nextHand' });
     this.gameScene.onExit = () => this.showMenu();
+    this.gameScene.onEmote = (emoji) => this.ws.send({ type: 'emote', emoji });
     this.gameScene.setMySeat(this.mySeat);
     this.app.stage.addChild(this.gameScene);
     this.currentScene = this.gameScene;
@@ -323,6 +383,11 @@ class Game {
         break;
       case 'lobbyMsg':
         this.lobbyScene?.showMessage(msg.message ?? '');
+        break;
+      case 'emote':
+        if (msg.seat !== undefined && msg.seat >= 0 && msg.emoji) {
+          this.gameScene?.showEmote(msg.seat, msg.emoji);
+        }
         break;
     }
   }

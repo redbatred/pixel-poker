@@ -63,11 +63,13 @@ type TableState struct {
 	CurrentPot     int        `json:"currentPot"`
 	CurrentBet     int        `json:"currentBet"`
 	MinRaise       int        `json:"minRaise"`
-	DealerIndex    int        `json:"dealerIndex"`
-	CurrentIndex   int        `json:"currentIndex"` // seat whose turn it is
-	SmallBlind     int        `json:"smallBlind"`
-	BigBlind       int        `json:"bigBlind"`
-	HandNumber     int        `json:"handNumber"`
+	DealerIndex      int      `json:"dealerIndex"`
+	CurrentIndex     int      `json:"currentIndex"` // seat whose turn it is
+	SmallBlindIndex  int      `json:"smallBlindIndex"`
+	BigBlindIndex    int      `json:"bigBlindIndex"`
+	SmallBlind       int      `json:"smallBlind"`
+	BigBlind         int      `json:"bigBlind"`
+	HandNumber       int      `json:"handNumber"`
 	LastAction     *ActionMsg `json:"lastAction,omitempty"`
 	Winners        []int      `json:"winners"`
 	Message        string     `json:"message"`
@@ -90,12 +92,14 @@ type Table struct {
 	CurrentPot     int
 	CurrentBet     int
 	MinRaise       int
-	DealerIndex    int
-	CurrentIndex   int
-	SmallBlind     int
-	BigBlind       int
-	Stage          Stage
-	HandNumber     int
+	DealerIndex     int
+	CurrentIndex    int
+	SmallBlindIndex int
+	BigBlindIndex   int
+	SmallBlind      int
+	BigBlind        int
+	Stage           Stage
+	HandNumber      int
 	rng            *rand.Rand
 	LastAction     *ActionMsg
 	Winners        []int
@@ -185,6 +189,10 @@ func (t *Table) StartHand() bool {
 	t.Pots = []Pot{}
 	t.CurrentPot = 0
 	t.CurrentBet = 0
+	// Rising blinds ("ante up"): step up gently every 6 hands.
+	level := (t.HandNumber - 1) / 6
+	t.SmallBlind = 10 + level*10
+	t.BigBlind = t.SmallBlind * 2
 	t.MinRaise = t.BigBlind
 	t.Winners = nil
 	t.Message = ""
@@ -206,6 +214,8 @@ func (t *Table) StartHand() bool {
 	// Post blinds.
 	sbSeat := t.nextActiveSeat(t.DealerIndex)
 	bbSeat := t.nextActiveSeat(sbSeat)
+	t.SmallBlindIndex = sbSeat
+	t.BigBlindIndex = bbSeat
 	t.postBlind(sbSeat, t.SmallBlind)
 	t.postBlind(bbSeat, t.BigBlind)
 	t.CurrentBet = t.BigBlind
@@ -672,11 +682,13 @@ func (t *Table) Snapshot(humanSeat int) *TableState {
 		CurrentPot:     t.CurrentPot,
 		CurrentBet:     t.CurrentBet,
 		MinRaise:       t.MinRaise,
-		DealerIndex:    t.DealerIndex,
-		CurrentIndex:   t.CurrentIndex,
-		SmallBlind:     t.SmallBlind,
-		BigBlind:       t.BigBlind,
-		HandNumber:     t.HandNumber,
+		DealerIndex:     t.DealerIndex,
+		CurrentIndex:    t.CurrentIndex,
+		SmallBlindIndex: t.SmallBlindIndex,
+		BigBlindIndex:   t.BigBlindIndex,
+		SmallBlind:      t.SmallBlind,
+		BigBlind:        t.BigBlind,
+		HandNumber:      t.HandNumber,
 		LastAction:     t.LastAction,
 		Winners:        t.Winners,
 		Message:        t.Message,

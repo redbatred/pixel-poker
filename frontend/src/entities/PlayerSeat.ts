@@ -23,6 +23,10 @@ export class PlayerSeat extends Container {
   private betText: Text;
   private stack: ChipStack;
   private dealerButton: Sprite;
+  private blindBadge: Graphics;
+  private blindLabel: Text;
+  private emoteText: Text;
+  private emoteLife = 0;
   private timerArc: Graphics;
   private cardsLayer: Container;
   private cards: Card[] = [];
@@ -131,8 +135,31 @@ export class PlayerSeat extends Container {
     this.dealerButton.visible = false;
     this.addChild(this.dealerButton);
 
+    // Small/big-blind badge
+    this.blindBadge = new Graphics();
+    this.blindLabel = new Text({
+      text: '', style: { fontFamily: '"Pixelify Sans", "Courier New", monospace', fontSize: 10, fontWeight: 'bold', fill: 0x101018 },
+    });
+    this.blindLabel.anchor.set(0.5);
+    this.blindLabel.resolution = 2;
+    this.blindBadge.position.set(48, 40);
+    this.blindLabel.position.set(48, 40);
+    this.blindBadge.visible = false;
+    this.blindLabel.visible = false;
+    this.addChild(this.blindBadge, this.blindLabel);
+
     // Timer ring on top of the avatar
     this.addChild(this.timerArc);
+
+    // Emote bubble (above the seat)
+    this.emoteText = new Text({
+      text: '', style: { fontFamily: 'Georgia, serif', fontSize: 30 },
+    });
+    this.emoteText.anchor.set(0.5);
+    this.emoteText.resolution = 2;
+    this.emoteText.visible = false;
+    this.emoteText.position.set(40, -52);
+    this.addChild(this.emoteText);
   }
 
   public setHuman(isHuman: boolean): void {
@@ -317,6 +344,28 @@ export class PlayerSeat extends Container {
     this.drawArc(a0, a0 + 1.8, 4, PAL.blue);
   }
 
+  // Small/Big-blind marker beside the seat.
+  public setBlind(isSB: boolean, isBB: boolean): void {
+    const show = isSB || isBB;
+    this.blindBadge.visible = show;
+    this.blindLabel.visible = show;
+    if (!show) return;
+    this.blindLabel.text = isBB ? 'BB' : 'SB';
+    const col = isBB ? PAL.gold : 0xbfe0ff;
+    this.blindBadge.clear();
+    this.blindBadge.circle(48, 40, 9).fill(col);
+    this.blindBadge.circle(48, 40, 9).stroke({ width: 1.5, color: 0x101018, alpha: 0.5 });
+  }
+
+  // Float an emoji above the seat for a couple of seconds.
+  public showEmote(emoji: string): void {
+    this.emoteText.text = emoji;
+    this.emoteText.visible = true;
+    this.emoteText.alpha = 1;
+    this.emoteText.scale.set(0.4);
+    this.emoteLife = 2.2;
+  }
+
   public update(dt: number): void {
     for (const c of this.cards) c.update(dt);
     if (this.active) {
@@ -325,6 +374,15 @@ export class PlayerSeat extends Container {
       this.glow.clear();
       this.glow.roundRect(-66, -26, 132, 56, 12).stroke({ width: 3, color: PAL.gold, alpha: a });
       this.glow.roundRect(-70, -30, 140, 64, 14).stroke({ width: 2, color: PAL.gold, alpha: a * 0.4 });
+    }
+    if (this.emoteLife > 0) {
+      this.emoteLife -= dt;
+      // pop in, then drift up and fade out
+      const s = Math.min(1, (2.2 - this.emoteLife) * 6);
+      this.emoteText.scale.set(0.4 + s * 0.7);
+      this.emoteText.y = -52 - (2.2 - this.emoteLife) * 14;
+      this.emoteText.alpha = this.emoteLife < 0.6 ? this.emoteLife / 0.6 : 1;
+      if (this.emoteLife <= 0) this.emoteText.visible = false;
     }
   }
 

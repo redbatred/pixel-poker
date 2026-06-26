@@ -15,6 +15,8 @@ export class GameScene extends Container {
   public onAction?: (action: string, amount: number) => void;
   public onNextHand?: () => void;
   public onExit?: () => void;
+  public onEmote?: (emoji: string) => void;
+  private emoteBar!: Container;
 
   private assets: AssetGenerator;
   private audio: AudioSystem;
@@ -252,6 +254,29 @@ export class GameScene extends Container {
       this.addChild(b);
     }
 
+    // Emote bar (vertical column on the right edge)
+    this.emoteBar = new Container();
+    const emojis = ['👍', '😎', '😂', '😱', '🤔', '🔥'];
+    for (let i = 0; i < emojis.length; i++) {
+      const btn = new Container();
+      btn.eventMode = 'static';
+      btn.cursor = 'pointer';
+      const bg = new Graphics();
+      bg.circle(0, 0, 18).fill({ color: 0x1a1330, alpha: 0.9 });
+      bg.circle(0, 0, 18).stroke({ width: 2, color: PAL.railHi });
+      const t = new Text({ text: emojis[i], style: { fontFamily: 'Georgia, serif', fontSize: 20 } });
+      t.anchor.set(0.5);
+      btn.addChild(bg, t);
+      btn.y = i * 42;
+      const e = emojis[i];
+      btn.on('pointertap', () => { this.audio.buttonClick(); this.onEmote?.(e); });
+      btn.on('pointerover', () => { bg.tint = 0xffffff; });
+      btn.on('pointerout', () => { bg.tint = 0xcfc6e0; });
+      bg.tint = 0xcfc6e0;
+      this.emoteBar.addChild(btn);
+    }
+    this.addChild(this.emoteBar);
+
     // Winner banner (hidden until showdown)
     this.winnerBanner = new Container();
     this.winnerBanner.visible = false;
@@ -363,6 +388,10 @@ export class GameScene extends Container {
     this.nextHandBtn.y = btnY - 4;
     this.exitBtn.x = l.width - 84;
     this.exitBtn.y = 12;
+
+    // Emote bar on the right edge, vertically centred.
+    this.emoteBar.x = l.width - 28;
+    this.emoteBar.y = cy - 108;
 
     // "Your hand" readout, just above the control deck.
     this.handHintText.x = cx;
@@ -531,7 +560,7 @@ export class GameScene extends Container {
     this.potLabel.text = `POT $${totalPot}`;
 
     this.stageText.text = state.stage.toUpperCase();
-    this.handNumText.text = `HAND #${state.handNumber}`;
+    this.handNumText.text = `HAND #${state.handNumber}  ·  BLINDS $${state.smallBlind}/$${state.bigBlind}`;
     this.messageText.text = state.message;
     this.drawBadges();
 
@@ -583,6 +612,7 @@ export class GameScene extends Container {
       this.seats[i].setHuman(i === this.mySeat);
       this.seats[i].setCardScale(this.layout.cardScale);
       this.seats[i].updatePlayer(player, i === state.dealerIndex, inHand);
+      this.seats[i].setBlind(inHand && i === state.smallBlindIndex, inHand && i === state.bigBlindIndex);
       this.seats[i].setActive(i === state.currentIndex && inHand && state.stage !== 'handover' && state.stage !== 'showdown');
     }
   }
@@ -909,6 +939,10 @@ export class GameScene extends Container {
         this.seats[i].setTimer(-1, 0);
       }
     }
+  }
+
+  public showEmote(seat: number, emoji: string): void {
+    this.seats[seat]?.showEmote(emoji);
   }
 
   public setMySeat(seat: number): void {

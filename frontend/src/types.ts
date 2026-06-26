@@ -60,6 +60,8 @@ export interface TableState {
   minRaise: number;
   dealerIndex: number;
   currentIndex: number;
+  smallBlindIndex: number;
+  bigBlindIndex: number;
   smallBlind: number;
   bigBlind: number;
   handNumber: number;
@@ -70,7 +72,7 @@ export interface TableState {
 }
 
 export interface ServerMessage {
-  type: 'welcome' | 'state' | 'yourTurn' | 'lobbyMsg';
+  type: 'welcome' | 'state' | 'yourTurn' | 'lobbyMsg' | 'emote';
   state?: TableState;
   seat?: number;
   message?: string;
@@ -80,10 +82,11 @@ export interface ServerMessage {
   maxBet?: number;
   mode?: string;
   started?: boolean;
+  emoji?: string;
 }
 
 export interface ClientMessage {
-  type: 'start' | 'action' | 'nextHand' | 'exit' | 'takeSeat' | 'leaveSeat';
+  type: 'start' | 'action' | 'nextHand' | 'exit' | 'takeSeat' | 'leaveSeat' | 'emote';
   action?: string;
   amount?: number;
   numBots?: number;
@@ -92,6 +95,7 @@ export interface ClientMessage {
   id?: string;
   avatar?: number;
   mode?: string;
+  emoji?: string;
 }
 
 export const HAND_RANK_NAMES = [

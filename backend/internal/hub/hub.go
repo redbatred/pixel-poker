@@ -22,6 +22,7 @@ type ClientMessage struct {
 	Avatar  int    `json:"avatar,omitempty"`
 	NumBots int    `json:"numBots,omitempty"`
 	Mode    string `json:"mode,omitempty"`
+	Emoji   string `json:"emoji,omitempty"`
 }
 
 // ServerMessage is a message sent to clients. Seat is always serialized (no
@@ -37,6 +38,7 @@ type ServerMessage struct {
 	MaxBet   int              `json:"maxBet,omitempty"`
 	Mode     string           `json:"mode,omitempty"`
 	Started  bool             `json:"started,omitempty"`
+	Emoji    string           `json:"emoji,omitempty"`
 }
 
 // Client represents a connected WebSocket client.
@@ -141,6 +143,26 @@ func (h *Hub) HandleMessage(client *Client, data []byte) {
 		if h.gameStarted && h.table.Stage == game.StageHandOver {
 			h.table.StartHand()
 		}
+	case "emote":
+		h.relayEmote(client, msg)
+	}
+}
+
+// relayEmote broadcasts a seated player's emote to everyone at the table.
+func (h *Hub) relayEmote(client *Client, msg ClientMessage) {
+	if client.Seat < 0 {
+		return
+	}
+	e := msg.Emoji
+	if len(e) > 8 {
+		e = e[:8]
+	}
+	if e == "" {
+		return
+	}
+	out := ServerMessage{Type: "emote", Seat: client.Seat, Emoji: e}
+	for c := range h.clients {
+		h.sendTo(c, out)
 	}
 }
 
