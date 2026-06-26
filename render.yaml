@@ -1,0 +1,12 @@
+# One-click deploy on Render (https://render.com) — a free public HTTPS URL with
+# WebSocket support. Connect this GitHub repo as a Blueprint and Render builds the
+# Dockerfile automatically. (Free web services sleep after ~15 min idle and take
+# ~50s to wake on the next visit.)
+services:
+  - type: web
+    name: pixel-poker
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    autoDeploy: true
+    healthCheckPath: /

@@ -1,0 +1,11 @@
+# dependencies
+node_modules/
+frontend/node_modules/
+
+# compiled binaries
+pixel-poker
+backend/pixel-poker
+
+# logs / local
+*.log
+.DS_Store

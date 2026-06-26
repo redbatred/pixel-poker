@@ -1,0 +1,852 @@
+import { Container, Graphics, Sprite, Text, TilingSprite } from 'pixi.js';
+import { AssetGenerator, PAL } from '../assets/AssetGenerator';
+import { Card } from '../entities/Card';
+import { ChipStack } from '../entities/ChipStack';
+import { ParticleSystem } from '../entities/ParticleSystem';
+import { PixiButton } from '../entities/Button';
+import { PlayerSeat } from '../entities/PlayerSeat';
+import { RoomAmbiance } from '../entities/RoomAmbiance';
+import { AudioSystem } from '../systems/AudioSystem';
+import { AnimationManager, Easings } from '../systems/AnimationManager';
+import { Layout, LayoutManager } from '../systems/LayoutManager';
+import { TableState } from '../types';
+
+export class GameScene extends Container {
+  public onAction?: (action: string, amount: number) => void;
+  public onNextHand?: () => void;
+  public onExit?: () => void;
+
+  private assets: AssetGenerator;
+  private audio: AudioSystem;
+  private anim: AnimationManager;
+  private layoutMgr: LayoutManager;
+  private layout!: Layout;
+
+  private room: RoomAmbiance;
+  private tableBase: Graphics;
+  private felt: TilingSprite;
+  private feltMask: Graphics;
+  private tableTop: Graphics;
+  private studsLayer: Container;
+  private deck: Container;
+  private deckPos = { x: 0, y: 0 };
+  private flyingCards: Card[] = [];
+  private chipFlyLayer: Container;
+  private dealing = false;
+  private dealId = 0;
+  private winShown = false;
+  private seats: PlayerSeat[] = [];
+  private communityCards: Card[] = [];
+  private potStack: ChipStack;
+  private potPanel: Graphics;
+  private potLabel: Text;
+  private messageText: Text;
+  private stagePill: Graphics;
+  private stageText: Text;
+  private handNumText: Text;
+
+  private controlBar: Graphics;
+  private foldBtn: PixiButton;
+  private checkBtn: PixiButton;
+  private callBtn: PixiButton;
+  private raiseBtn: PixiButton;
+  private allinBtn: PixiButton;
+  private nextHandBtn: PixiButton;
+  private exitBtn: PixiButton;
+  private raiseSlider: Graphics;
+  private raiseSliderFill: Graphics;
+  private raiseKnob: Graphics;
+  private raiseAmountText: Text;
+  private raiseAmount = 0;
+  private isDraggingSlider = false;
+  private presets: PixiButton[] = [];
+  private potAmount = 0;
+
+  private particles: ParticleSystem;
+  private state?: TableState;
+  private mySeat = 0;
+  private isMyTurn = false;
+  private toCall = 0;
+  private minRaise = 0;
+  private maxBet = 0;
+  private timer = 0;
+  private timerActive = false;
+
+  private prevStage = 'idle';
+  private prevActionSeat = -1;
+  private activeSeat = -1;
+  private activeElapsed = 0;
+
+  constructor(assets: AssetGenerator, audio: AudioSystem, anim: AnimationManager, layoutMgr: LayoutManager) {
+    super();
+    this.assets = assets;
+    this.audio = audio;
+    this.anim = anim;
+    this.layoutMgr = layoutMgr;
+
+    // Ambient room life (behind everything)
+    this.room = new RoomAmbiance(assets, audio);
+    this.addChild(this.room);
+
+    // Table layers
+    this.tableBase = new Graphics();
+    this.addChild(this.tableBase);
+    this.felt = new TilingSprite({ texture: assets.get('felt'), width: 10, height: 10 });
+    this.felt.alpha = 0.5;
+    this.addChild(this.felt);
+    this.feltMask = new Graphics();
+    this.addChild(this.feltMask);
+    this.felt.mask = this.feltMask;
+    this.tableTop = new Graphics();
+    this.addChild(this.tableTop);
+    this.studsLayer = new Container();
+    this.addChild(this.studsLayer);
+
+    // Deck of cards resting on the table (the deal flies out of it)
+    this.deck = new Container();
+    this.deck.visible = false;
+    for (let i = 0; i < 6; i++) {
+      const s = new Sprite(assets.get('cardBack'));
+      s.anchor.set(0.5);
+      s.x = i * 0.5;
+      s.y = -i * 1.4;
+      this.deck.addChild(s);
+    }
+    this.addChild(this.deck);
+
+    // Pot (the chip stack's own amount label is hidden — we show a styled
+    // "POT $x" label separately so the two don't overlap).
+    this.potStack = new ChipStack(assets);
+    this.potStack.setLabelVisible(false);
+    this.addChild(this.potStack);
+    this.potPanel = new Graphics();
+    this.addChild(this.potPanel);
+    this.potLabel = new Text({
+      text: 'POT $0',
+      style: {
+        fontFamily: '"Courier New", monospace', fontSize: 18, fill: PAL.gold,
+        align: 'center', fontWeight: 'bold', stroke: { color: 0x000000, width: 4 },
+      },
+    });
+    this.potLabel.anchor.set(0.5);
+    this.potLabel.resolution = 2;
+    this.addChild(this.potLabel);
+
+    this.stagePill = new Graphics();
+    this.addChild(this.stagePill);
+    this.stageText = new Text({
+      text: '',
+      style: { fontFamily: '"Courier New", monospace', fontSize: 15, fill: 0xc9aaff, align: 'center', fontWeight: 'bold', letterSpacing: 2 },
+    });
+    this.stageText.anchor.set(0.5);
+    this.stageText.resolution = 2;
+    this.addChild(this.stageText);
+
+    this.handNumText = new Text({
+      text: '',
+      style: { fontFamily: '"Courier New", monospace', fontSize: 12, fill: 0x7a6a9e, align: 'center' },
+    });
+    this.handNumText.anchor.set(0.5);
+    this.handNumText.resolution = 2;
+    this.addChild(this.handNumText);
+
+    this.messageText = new Text({
+      text: '',
+      style: {
+        fontFamily: '"Courier New", monospace', fontSize: 16, fill: 0xffffff,
+        align: 'center', stroke: { color: 0x000000, width: 4 },
+      },
+    });
+    this.messageText.anchor.set(0.5);
+    this.messageText.resolution = 2;
+    this.addChild(this.messageText);
+
+    // Seats
+    for (let i = 0; i < 9; i++) {
+      const seat = new PlayerSeat(i, assets);
+      this.addChild(seat);
+      this.seats.push(seat);
+    }
+
+    // Particles
+    this.particles = new ParticleSystem(assets);
+    this.addChild(this.particles);
+
+    // Flying chips (bets to pot, pot to winner)
+    this.chipFlyLayer = new Container();
+    this.chipFlyLayer.eventMode = 'none';
+    this.addChild(this.chipFlyLayer);
+
+    // Control deck (HUD panel behind the action bar)
+    this.controlBar = new Graphics();
+    this.addChild(this.controlBar);
+
+    // Action buttons
+    this.foldBtn = new PixiButton(assets, 'FOLD', 90, 38, 'danger');
+    this.foldBtn.onClick = () => { this.audio.fold(); this.commit('fold', 0); };
+    this.checkBtn = new PixiButton(assets, 'CHECK', 90, 38, 'neutral');
+    this.checkBtn.onClick = () => { this.audio.check(); this.commit('check', 0); };
+    this.callBtn = new PixiButton(assets, 'CALL', 90, 38, 'primary');
+    this.callBtn.onClick = () => { this.audio.chipBet(); this.commit('call', this.toCall); };
+    this.raiseBtn = new PixiButton(assets, 'RAISE', 90, 38, 'gold');
+    this.raiseBtn.onClick = () => { this.audio.raise(); this.commit('raise', this.raiseAmount); };
+    this.allinBtn = new PixiButton(assets, 'ALL-IN', 90, 38, 'gold');
+    this.allinBtn.onClick = () => { this.audio.raise(); this.commit('allin', 0); };
+    this.addChild(this.foldBtn, this.checkBtn, this.callBtn, this.raiseBtn, this.allinBtn);
+
+    this.nextHandBtn = new PixiButton(assets, 'NEXT HAND', 160, 44, 'gold');
+    this.nextHandBtn.onClick = () => { this.audio.buttonClick(); this.onNextHand?.(); };
+    this.nextHandBtn.visible = false;
+    this.addChild(this.nextHandBtn);
+
+    this.exitBtn = new PixiButton(assets, 'EXIT', 70, 32, 'neutral');
+    this.exitBtn.onClick = () => { this.audio.buttonClick(); this.onExit?.(); };
+    this.addChild(this.exitBtn);
+
+    // Raise slider
+    this.raiseSlider = new Graphics();
+    this.raiseSlider.eventMode = 'static';
+    this.raiseSlider.cursor = 'pointer';
+    this.addChild(this.raiseSlider);
+    this.raiseSliderFill = new Graphics();
+    this.addChild(this.raiseSliderFill);
+    this.raiseKnob = new Graphics();
+    this.addChild(this.raiseKnob);
+    this.raiseAmountText = new Text({
+      text: '$0',
+      style: { fontFamily: '"Courier New", monospace', fontSize: 13, fill: PAL.gold, fontWeight: 'bold', stroke: { color: 0x000000, width: 3 } },
+    });
+    this.raiseAmountText.anchor.set(0.5);
+    this.raiseAmountText.resolution = 2;
+    this.addChild(this.raiseAmountText);
+
+    this.raiseSlider.on('pointerdown', (e: any) => { this.isDraggingSlider = true; this.updateSliderFromPointer(e.global.x); });
+    this.raiseSlider.on('globalpointermove', (e: any) => { if (this.isDraggingSlider) this.updateSliderFromPointer(e.global.x); });
+    this.raiseSlider.on('pointerup', () => { this.isDraggingSlider = false; });
+    this.raiseSlider.on('pointerupoutside', () => { this.isDraggingSlider = false; });
+
+    // Bet-size presets
+    const presetDefs: [string, () => number][] = [
+      ['½ POT', () => this.toCall + Math.round(this.potAmount / 2)],
+      ['POT', () => this.toCall + this.potAmount],
+      ['MAX', () => this.maxBet],
+    ];
+    for (const [label, calc] of presetDefs) {
+      const b = new PixiButton(assets, label, 70, 26, 'neutral');
+      b.onClick = () => { this.audio.buttonClick(); this.setRaiseAmount(calc()); };
+      this.presets.push(b);
+      this.addChild(b);
+    }
+  }
+
+  private setRaiseAmount(amount: number): void {
+    const lo = this.toCall + this.minRaise;
+    this.raiseAmount = Math.max(lo, Math.min(this.maxBet, Math.round(amount)));
+    this.raiseBtn.setText(`RAISE $${this.raiseAmount}`);
+    this.updateSliderFill();
+  }
+
+  public layout_(): void {
+    this.layout = this.layoutMgr.compute();
+    const l = this.layout;
+    const cx = l.centerX, cy = l.centerY;
+    const rx = l.tableRadiusX, ry = l.tableRadiusY;
+
+    this.room.layout(l.width, l.height, cx, cy, ry);
+    this.drawTable(cx, cy, rx, ry);
+
+    // Seats
+    for (let i = 0; i < this.seats.length; i++) {
+      const s = this.seats[i];
+      const sl = l.seats[i];
+      s.x = sl.x;
+      s.y = sl.y;
+      s.scale.set(sl.scale);
+    }
+
+    // Stage + hand info pinned to the very top edge, clear of the seats.
+    this.stageText.x = cx;
+    this.stageText.y = l.isMobile ? 16 : 24;
+    this.handNumText.x = cx;
+    this.handNumText.y = l.isMobile ? 34 : 46;
+
+    // Pot label high in the felt; the chip pile sits well below it (the badge
+    // and chips never overlap).
+    const potY = cy - ry * 0.56;
+    this.potLabel.x = cx;
+    this.potLabel.y = potY;
+    this.potStack.x = cx;
+    this.potStack.y = potY + 42;
+
+    // Status message sits in the lower felt, above the human seat.
+    this.messageText.x = cx;
+    this.messageText.y = cy + ry * 0.54;
+
+    this.layoutCommunityCards();
+
+    // Buttons. CHECK and CALL are mutually exclusive, so they share one slot:
+    // [ FOLD ] [ CHECK / CALL ] [ RAISE ] [ ALL-IN ]
+    const btnY = l.buttonBarY;
+    const btnW = l.isMobile ? 74 : 112;
+    const gap = l.isMobile ? 8 : 14;
+    const slots = 4;
+    const totalW = btnW * slots + gap * (slots - 1);
+    const startX = cx - totalW / 2;
+    const slotX = (i: number) => startX + i * (btnW + gap);
+    this.foldBtn.x = slotX(0);
+    this.checkBtn.x = slotX(1);
+    this.callBtn.x = slotX(1);
+    this.raiseBtn.x = slotX(2);
+    this.allinBtn.x = slotX(3);
+    for (const b of [this.foldBtn, this.checkBtn, this.callBtn, this.raiseBtn, this.allinBtn]) {
+      b.y = btnY;
+      b.bg.width = btnW;
+    }
+
+    // Control deck panel behind the presets + slider + action buttons
+    const sliderW = l.isMobile ? 220 : 340;
+    const deckW = Math.max(totalW, sliderW) + 56;
+    const deckLeft = cx - deckW / 2;
+    const deckTop = btnY - (l.isMobile ? 76 : 96);
+    const deckH = l.height - deckTop - 6;
+    this.controlBar.clear();
+    this.controlBar.roundRect(deckLeft, deckTop, deckW, deckH, 18).fill({ color: 0x120c1f, alpha: 0.88 });
+    this.controlBar.roundRect(deckLeft, deckTop, deckW, 16, 18).fill({ color: 0xffffff, alpha: 0.03 });
+    this.controlBar.roundRect(deckLeft, deckTop, deckW, deckH, 18).stroke({ width: 2, color: PAL.railHi });
+
+    // Bet-size presets row
+    const pGap = 8;
+    const pW = (sliderW - pGap * 2) / 3;
+    const presetX = cx - sliderW / 2;
+    const presetY = deckTop + 10;
+    for (let i = 0; i < this.presets.length; i++) {
+      this.presets[i].x = presetX + i * (pW + pGap);
+      this.presets[i].y = presetY;
+      this.presets[i].bg.width = pW;
+    }
+
+    // Slider
+    this.drawSlider();
+
+    this.nextHandBtn.x = cx - 80;
+    this.nextHandBtn.y = btnY - 4;
+    this.exitBtn.x = l.width - 84;
+    this.exitBtn.y = 12;
+
+    this.drawBadges();
+    this.positionDeck();
+    if (this.state) this.refreshSeats();
+  }
+
+  // Rest the deck near the upper-right felt edge, clear of the pot, the
+  // community row and the players' cards.
+  private positionDeck(): void {
+    const l = this.layout;
+    const dx = l.centerX + l.tableRadiusX * 0.6;
+    const dy = l.centerY - l.tableRadiusY * 0.52;
+    this.deckPos = { x: dx, y: dy };
+    this.deck.position.set(dx, dy);
+    this.deck.scale.set(Math.min(l.cardScale, 1.1) * 0.6);
+    this.deck.visible = !!this.state && this.state.stage !== 'idle';
+  }
+
+  private drawTable(cx: number, cy: number, rx: number, ry: number): void {
+    const g = this.tableBase;
+    const TAU = Math.PI * 2;
+    const railW = this.layout.isMobile ? 22 : 32;
+    const oRx = rx + railW, oRy = ry + railW;
+    g.clear();
+
+    // Soft layered drop shadow
+    for (let i = 0; i < 4; i++) {
+      g.ellipse(cx, cy + 16 + i * 3, oRx + 12 - i * 2, oRy + 12 - i * 2).fill({ color: 0x000000, alpha: 0.12 });
+    }
+    // Beveled rail: dark outer edge → body → top highlight → inner shadow
+    g.ellipse(cx, cy, oRx, oRy).fill(0x0e0a16);
+    g.ellipse(cx, cy, oRx - 2, oRy - 2).fill(0x2a1f3c);
+    g.ellipse(cx, cy, oRx - 6, oRy - 6).fill(PAL.rail);
+    g.ellipse(cx, cy, oRx - 9, oRy - 9).fill(PAL.railHi);
+    g.ellipse(cx, cy, oRx - 13, oRy - 13).fill(PAL.rail);
+    g.ellipse(cx, cy, rx + 7, ry + 7).fill(0x161024);
+    // Neon rim glow
+    for (let i = 0; i < 3; i++) {
+      g.ellipse(cx, cy, rx + 5 + i * 3, ry + 5 + i * 3).stroke({ width: 3, color: PAL.rim, alpha: 0.18 - i * 0.05 });
+    }
+    // Felt with radial brightening toward the lit center
+    g.ellipse(cx, cy, rx, ry).fill(PAL.feltDark);
+    g.ellipse(cx, cy, rx * 0.84, ry * 0.84).fill({ color: PAL.feltLight, alpha: 0.42 });
+    g.ellipse(cx, cy, rx * 0.58, ry * 0.58).fill({ color: PAL.feltLight, alpha: 0.5 });
+    g.ellipse(cx, cy, rx * 0.32, ry * 0.32).fill({ color: 0x3da265, alpha: 0.5 });
+    // Inner shadow ring where felt meets the rail
+    g.ellipse(cx, cy, rx, ry).stroke({ width: 12, color: 0x06180e, alpha: 0.35, alignment: 0 });
+    g.ellipse(cx, cy, rx, ry).stroke({ width: 2, color: 0x0c3a22 });
+
+    // Felt noise overlay, clipped to the felt
+    this.felt.x = cx - rx;
+    this.felt.y = cy - ry;
+    this.felt.width = rx * 2;
+    this.felt.height = ry * 2;
+    this.feltMask.clear();
+    this.feltMask.ellipse(cx, cy, rx, ry).fill(0xffffff);
+
+    // Betting line (dashed) + rim highlight
+    const t = this.tableTop;
+    t.clear();
+    const bRx = rx * 0.66, bRy = ry * 0.66;
+    const segs = 56;
+    for (let s = 0; s < segs; s++) {
+      if (s % 2 !== 0) continue;
+      const a0 = (s / segs) * TAU;
+      const a1 = ((s + 0.75) / segs) * TAU;
+      t.moveTo(cx + Math.cos(a0) * bRx, cy + Math.sin(a0) * bRy);
+      for (let k = 1; k <= 4; k++) {
+        const a = a0 + (a1 - a0) * (k / 4);
+        t.lineTo(cx + Math.cos(a) * bRx, cy + Math.sin(a) * bRy);
+      }
+    }
+    t.stroke({ width: 2, color: PAL.gold, alpha: 0.22 });
+    t.ellipse(cx, cy, rx, ry).stroke({ width: 2, color: PAL.rim, alpha: 0.28 });
+
+    // Brass studs evenly spaced around the rail midline
+    this.studsLayer.removeChildren();
+    const sRx = rx + railW * 0.52, sRy = ry + railW * 0.52;
+    const perim = Math.PI * (3 * (sRx + sRy) - Math.sqrt((3 * sRx + sRy) * (sRx + 3 * sRy)));
+    const n = Math.max(18, Math.round(perim / (this.layout.isMobile ? 30 : 38)));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * TAU;
+      const sp = new Sprite(this.assets.get('stud'));
+      sp.anchor.set(0.5);
+      sp.position.set(cx + Math.cos(a) * sRx, cy + Math.sin(a) * sRy);
+      this.studsLayer.addChild(sp);
+    }
+  }
+
+  private drawSlider(): void {
+    const l = this.layout;
+    const sliderW = l.isMobile ? 200 : 320;
+    const sliderX = l.centerX - sliderW / 2;
+    const y = l.buttonBarY - 34;
+    this.raiseSlider.clear();
+    this.raiseSlider.roundRect(sliderX - 4, y - 4, sliderW + 8, 20, 8).fill({ color: 0x000000, alpha: 0.001 }); // hit area
+    this.raiseSlider.roundRect(sliderX, y, sliderW, 12, 6).fill(0x14101e);
+    this.raiseSlider.roundRect(sliderX, y, sliderW, 12, 6).stroke({ width: 2, color: PAL.railHi });
+    this.raiseAmountText.x = l.centerX;
+    this.raiseAmountText.y = y - 14;
+    this.updateSliderFill();
+  }
+
+  // Framed badges behind the POT label and the stage label.
+  private drawBadges(): void {
+    const pw = Math.max(90, this.potLabel.width + 40);
+    this.potPanel.clear();
+    this.potPanel.roundRect(this.potLabel.x - pw / 2, this.potLabel.y - 17, pw, 34, 11).fill({ color: 0x140d22, alpha: 0.72 });
+    this.potPanel.roundRect(this.potLabel.x - pw / 2, this.potLabel.y - 17, pw, 34, 11).stroke({ width: 2, color: PAL.goldDeep, alpha: 0.7 });
+
+    const sw = Math.max(80, this.stageText.width + 30);
+    this.stagePill.clear();
+    this.stagePill.roundRect(this.stageText.x - sw / 2, this.stageText.y - 12, sw, 24, 12).fill({ color: 0x241a3a, alpha: 0.9 });
+    this.stagePill.roundRect(this.stageText.x - sw / 2, this.stageText.y - 12, sw, 24, 12).stroke({ width: 1.5, color: PAL.rim, alpha: 0.55 });
+  }
+
+  private layoutCommunityCards(): void {
+    const l = this.layout;
+    // Clamp so the 5-card row always fits the felt (width + height) with margin.
+    const fitW = (l.tableRadiusX * 1.55) / (5 * this.assets.cardWidth + 4 * 12);
+    const fitH = (l.tableRadiusY * 0.6) / this.assets.cardHeight;
+    const baseScale = Math.min(l.cardScale, fitW, fitH);
+    const cardW = this.assets.cardWidth * baseScale;
+    const gap = (l.isMobile ? 6 : 12) * baseScale;
+    const totalW = cardW * 5 + gap * 4;
+    const startX = l.centerX - totalW / 2 + cardW / 2;
+    for (let i = 0; i < this.communityCards.length; i++) {
+      const card = this.communityCards[i];
+      card.x = startX + i * (cardW + gap);
+      card.y = l.communityCardY;
+      card.setBaseScale(baseScale);
+    }
+  }
+
+  public setState(state: TableState): void {
+    this.state = state;
+
+    if (state.stage !== this.prevStage) {
+      this.onStageChange(this.prevStage, state.stage);
+      this.prevStage = state.stage;
+    }
+
+    this.refreshSeats();
+    this.updateCommunityCards(state.communityCards);
+
+    // Live pot = collected pots + current round bets still in front of players.
+    const liveBets = state.players.reduce((s, p) => s + (p?.betThisRound ?? 0), 0);
+    const totalPot = state.pots.reduce((sum, p) => sum + p.amount, 0) + state.currentPot + liveBets;
+    this.potAmount = totalPot;
+    this.potStack.setAmount(totalPot);
+    this.potLabel.text = `POT $${totalPot}`;
+
+    this.stageText.text = state.stage.toUpperCase();
+    this.handNumText.text = `HAND #${state.handNumber}`;
+    this.messageText.text = state.message;
+    this.drawBadges();
+
+    if (state.lastAction && state.lastAction.seatIndex !== this.prevActionSeat) {
+      this.onPlayerAction(state.lastAction.seatIndex, state.lastAction.action, state.lastAction.amount);
+      this.prevActionSeat = state.lastAction.seatIndex;
+    }
+
+    if (state.stage === 'showdown' || state.stage === 'handover') {
+      this.highlightWinningCards(state);
+      if (!this.winShown && state.winners.length > 0) {
+        this.winShown = true;
+        for (const w of state.winners) {
+          const seat = this.seats[w];
+          const player = state.players[w];
+          if (seat && player) {
+            if (player.handResult) seat.showHandResult(player.handResult.rank);
+            this.particles.confetti(seat.x, seat.y - 20, 44);
+            this.bounceSeat(seat);
+            // Pot chips slide to the winner.
+            const won = player.winAmount > 0 ? player.winAmount : 100;
+            this.flyChips(this.potStack.x, this.potStack.y, seat.x, seat.y - 6, Math.ceil(won / 80));
+            this.audio.win();
+          }
+        }
+      }
+    }
+
+    this.updateActionButtons(state);
+    this.nextHandBtn.visible = state.stage === 'handover';
+  }
+
+  private refreshSeats(): void {
+    const state = this.state;
+    if (!state) return;
+    const inHand = state.stage !== 'idle';
+    for (let i = 0; i < 9; i++) {
+      const player = state.players[i] || null;
+      this.seats[i].setHuman(i === this.mySeat);
+      this.seats[i].setCardScale(this.layout.cardScale);
+      this.seats[i].updatePlayer(player, i === state.dealerIndex, inHand);
+      this.seats[i].setActive(i === state.currentIndex && inHand && state.stage !== 'handover' && state.stage !== 'showdown');
+    }
+  }
+
+  // Highlight just the cards that make up the winning hand(s).
+  private highlightWinningCards(state: TableState): void {
+    const winKeys = new Set<string>();
+    for (const w of state.winners) {
+      const hr = state.players[w]?.handResult;
+      if (hr && hr.cards) for (const c of hr.cards) winKeys.add(`${c.rank}-${c.suit}`);
+    }
+    for (const card of this.communityCards) card.setHighlight(winKeys.has(`${card.rank}-${card.suit}`));
+    for (let i = 0; i < 9; i++) {
+      this.seats[i].highlightWinningCards(state.winners.includes(i) ? winKeys : null);
+    }
+  }
+
+  // Fly a few chips from one point to another (bet → pot, pot → winner).
+  private flyChips(fromX: number, fromY: number, toX: number, toY: number, count: number): void {
+    if (!this.layout) return;
+    const names = ['chipBlack', 'chipGreen', 'chipRed', 'chipGold', 'chipBlue'];
+    const n = Math.max(1, Math.min(7, count));
+    const cs = Math.min(this.layout.cardScale, 1.3) * 0.6;
+    for (let i = 0; i < n; i++) {
+      const chip = new Sprite(this.assets.get(names[i % names.length]));
+      chip.anchor.set(0.5);
+      chip.scale.set(cs);
+      chip.x = fromX + (Math.random() - 0.5) * 18;
+      chip.y = fromY + (Math.random() - 0.5) * 14;
+      this.chipFlyLayer.addChild(chip);
+      const tx = toX + (Math.random() - 0.5) * 22;
+      const ty = toY + (Math.random() - 0.5) * 16;
+      setTimeout(() => {
+        if (this.destroyed || chip.destroyed) return;
+        this.anim.tween(chip, { x: tx, y: ty }, 0.42, Easings.outCubic, () => {
+          if (!chip.destroyed) { this.chipFlyLayer.removeChild(chip); chip.destroy(); }
+        });
+      }, i * 45);
+    }
+  }
+
+  private bounceSeat(seat: PlayerSeat): void {
+    const s = seat.scale.x;
+    this.anim.tween(seat.scale, { x: s * 1.16, y: s * 1.16 }, 0.16, Easings.outCubic, () => {
+      this.anim.tween(seat.scale, { x: s, y: s }, 0.4, Easings.outElastic);
+    });
+  }
+
+  // Send the player's action and immediately lock the controls for snappy
+  // feedback (the next server state/turn message will re-enable when appropriate).
+  private commit(action: string, amount: number): void {
+    this.onAction?.(action, amount);
+    this.isMyTurn = false;
+    this.timerActive = false;
+    this.seats[this.mySeat]?.setTimer(-1, 0);
+    if (this.state) this.updateActionButtons(this.state);
+  }
+
+  public setMyTurn(yourTurn: boolean, toCall: number, minRaise: number, maxBet: number): void {
+    this.isMyTurn = yourTurn;
+    this.toCall = toCall;
+    this.minRaise = minRaise;
+    this.maxBet = maxBet;
+    this.timer = 30;
+    this.timerActive = yourTurn;
+    this.raiseAmount = Math.min(maxBet, Math.max(minRaise, toCall + minRaise));
+    if (this.state) this.updateActionButtons(this.state);
+  }
+
+  private updateActionButtons(state: TableState | undefined): void {
+    const myTurn = !!(this.isMyTurn && state && state.currentIndex === this.mySeat);
+    const player = state?.players[this.mySeat];
+    if (!player) return;
+
+    const canCheck = this.toCall === 0;
+    this.foldBtn.setEnabled(myTurn);
+    this.checkBtn.setEnabled(myTurn && canCheck);
+    this.callBtn.setEnabled(myTurn && !canCheck);
+    this.callBtn.setText(this.toCall > 0 ? `CALL $${this.toCall}` : 'CALL');
+    this.raiseBtn.setEnabled(myTurn && player.chips > this.toCall + this.minRaise);
+    this.raiseBtn.setText(myTurn && this.raiseAmount > 0 ? `RAISE $${this.raiseAmount}` : 'RAISE');
+    this.allinBtn.setEnabled(myTurn && player.chips > 0);
+
+    this.checkBtn.visible = canCheck;
+    this.callBtn.visible = !canCheck;
+
+    const showRaiseUI = myTurn && this.maxBet > this.toCall + this.minRaise;
+    this.raiseSlider.visible = showRaiseUI;
+    this.raiseSliderFill.visible = showRaiseUI;
+    this.raiseKnob.visible = showRaiseUI;
+    this.raiseAmountText.visible = false;
+    for (const p of this.presets) { p.visible = showRaiseUI; if (showRaiseUI) p.setEnabled(true); }
+
+    this.updateSliderFill();
+  }
+
+  private updateSliderFill(): void {
+    if (!this.layout) return;
+    const l = this.layout;
+    const sliderW = l.isMobile ? 200 : 320;
+    const sliderX = l.centerX - sliderW / 2;
+    const y = l.buttonBarY - 34;
+    const lo = this.toCall + this.minRaise;
+    const range = this.maxBet - lo;
+    const ratio = range > 0 ? Math.max(0, Math.min(1, (this.raiseAmount - lo) / range)) : 0;
+    const fillW = ratio * sliderW;
+    this.raiseSliderFill.clear();
+    this.raiseSliderFill.roundRect(sliderX, y, fillW, 12, 6).fill(PAL.gold);
+    this.raiseKnob.clear();
+    this.raiseKnob.circle(sliderX + fillW, y + 6, 9).fill(PAL.gold);
+    this.raiseKnob.circle(sliderX + fillW, y + 6, 9).stroke({ width: 2, color: 0x3a2a00 });
+    this.raiseAmountText.text = `$${this.raiseAmount}`;
+    this.raiseAmountText.x = sliderX + fillW;
+  }
+
+  private updateSliderFromPointer(globalX: number): void {
+    if (!this.layout) return;
+    const l = this.layout;
+    const sliderW = l.isMobile ? 200 : 320;
+    const sliderX = l.centerX - sliderW / 2;
+    const ratio = Math.max(0, Math.min(1, (globalX - sliderX) / sliderW));
+    const lo = this.toCall + this.minRaise;
+    const range = this.maxBet - lo;
+    this.raiseAmount = Math.round(lo + ratio * range);
+    this.raiseBtn.setText(`RAISE $${this.raiseAmount}`);
+    this.updateSliderFill();
+  }
+
+  private updateCommunityCards(cards: { rank: number; suit: number }[]): void {
+    while (this.communityCards.length < cards.length) {
+      const idx = this.communityCards.length;
+      const cardData = cards[idx];
+      const card = new Card(cardData.rank, cardData.suit, this.assets);
+      card.showBack();
+      const baseScale = this.layout.cardScale;
+      card.setBaseScale(baseScale);
+      card.x = this.deckPos.x;
+      card.y = this.deckPos.y;
+      this.addChild(card);
+      this.communityCards.push(card);
+
+      const targetY = this.layout.communityCardY;
+      this.layoutCommunityCards();
+      const targetX = card.x;
+      card.x = this.deckPos.x;
+      card.y = this.deckPos.y;
+      this.anim.tween(card, { x: targetX, y: targetY }, 0.4, Easings.outCubic, () => {
+        card.flipFaceUp(0.3);
+        this.audio.cardFlip();
+      });
+      this.audio.cardDeal();
+    }
+
+    while (this.communityCards.length > cards.length) {
+      const card = this.communityCards.pop()!;
+      this.anim.kill(card);
+      this.removeChild(card);
+      card.destroy();
+    }
+
+    this.layoutCommunityCards();
+  }
+
+  private onStageChange(_from: string, to: string): void {
+    if (to === 'preflop') {
+      this.audio.shuffle();
+      this.winShown = false;
+      for (const c of this.communityCards) { this.anim.kill(c); this.removeChild(c); c.destroy(); }
+      this.communityCards = [];
+      for (let i = 0; i < 9; i++) this.seats[i].highlightWinningCards(null);
+      this.dealHoleCards();
+    } else if (to === 'handover') {
+      this.audio.potCollect();
+    }
+  }
+
+  // Animate the hole cards flying out of the deck to each player, one at a time,
+  // like a real deal. Hole cards stay hidden until their card "lands".
+  private dealHoleCards(): void {
+    const st = this.state;
+    if (!st || !this.layout) return;
+    this.clearFlyingCards();
+    this.positionDeck();
+    for (const s of this.seats) s.setCardsVisible(false);
+    this.dealing = true;
+
+    const order: number[] = [];
+    for (let k = 1; k <= 9; k++) {
+      const i = (st.dealerIndex + k) % 9;
+      const p = st.players[i];
+      if (p && p.status !== 'sittingout') order.push(i);
+    }
+    if (order.length === 0) { this.revealHoleCards(); return; }
+
+    const myDeal = ++this.dealId;
+    const base = this.layout.cardScale;
+    let n = 0;
+    for (let round = 0; round < 2; round++) {
+      for (const i of order) {
+        const seat = this.seats[i];
+        const isHuman = i === this.mySeat;
+        const cScale = (isHuman ? 0.74 : 0.52) * base;
+        const cw = this.assets.cardWidth * cScale;
+        const gap = isHuman ? 10 : 4;
+        const dir = round === 0 ? -1 : 1;
+        const ssc = seat.scale.y;
+        const tx = seat.x + dir * (cw / 2 + gap / 2) * ssc;
+        const ty = seat.y - 42 * ssc;
+        const card = new Card(2, 0, this.assets);
+        card.showBack();
+        card.setBaseScale(cScale * ssc);
+        card.position.set(this.deckPos.x, this.deckPos.y);
+        card.rotation = dir * (isHuman ? 0.05 : 0.08);
+        card.visible = false;
+        this.addChild(card);
+        this.flyingCards.push(card);
+        const delay = n * 85;
+        setTimeout(() => {
+          if (this.destroyed || this.dealId !== myDeal || card.destroyed) return;
+          card.visible = true;
+          this.audio.cardDeal();
+          this.anim.tween(card, { x: tx, y: ty }, 0.3, Easings.outCubic);
+        }, delay);
+        n++;
+      }
+    }
+    setTimeout(() => { if (!this.destroyed && this.dealId === myDeal) this.revealHoleCards(); }, n * 85 + 360);
+  }
+
+  private revealHoleCards(): void {
+    this.dealing = false;
+    this.clearFlyingCards();
+    for (const s of this.seats) s.setCardsVisible(true);
+    this.audio.cardFlip();
+  }
+
+  private clearFlyingCards(): void {
+    for (const c of this.flyingCards) { this.anim.kill(c); this.removeChild(c); c.destroy(); }
+    this.flyingCards = [];
+  }
+
+  private onPlayerAction(seatIndex: number, action: string, amount: number): void {
+    const seat = this.seats[seatIndex];
+    if (!seat) return;
+    const sx = seat.scale.x;
+    this.anim.tween(seat.scale, { x: sx * 1.12, y: sx * 1.12 }, 0.1, Easings.outCubic, () => {
+      this.anim.tween(seat.scale, { x: sx, y: sx }, 0.18, Easings.outBack);
+    });
+    switch (action) {
+      case 'fold': this.audio.fold(); break;
+      case 'check': this.audio.check(); break;
+      case 'call': this.audio.chipBet(); break;
+      case 'raise': case 'bet': case 'allin': this.audio.raise(); break;
+    }
+    // Chips slide from the player toward the pot.
+    if (amount > 0) {
+      this.flyChips(seat.x, seat.y - 6, this.potStack.x, this.potStack.y, Math.ceil(amount / 50));
+    }
+  }
+
+  public update(dt: number): void {
+    this.room.update(dt);
+    this.particles.update(dt);
+    for (const card of this.communityCards) card.update(dt);
+    for (const seat of this.seats) seat.update(dt);
+
+    // My own countdown clock — when it expires, auto-act (check if free, else fold).
+    if (this.timerActive && this.isMyTurn) {
+      const prev = this.timer;
+      this.timer = Math.max(0, this.timer - dt);
+      if (Math.floor(this.timer) !== Math.floor(prev) && this.timer < 10 && this.timer > 0) {
+        this.audio.timerTick();
+      }
+      if (this.timer <= 0) {
+        if (this.toCall === 0) { this.audio.check(); this.commit('check', 0); }
+        else { this.audio.fold(); this.commit('fold', 0); }
+      }
+    }
+
+    // Active-seat timer rings: a real countdown for me, a "thinking" spinner
+    // for whichever bot is currently to act.
+    const st = this.state;
+    let activeIdx = -1;
+    if (st && st.stage !== 'idle' && st.stage !== 'handover' && st.stage !== 'showdown') {
+      activeIdx = st.currentIndex;
+    }
+    if (activeIdx !== this.activeSeat) { this.activeSeat = activeIdx; this.activeElapsed = 0; }
+    if (activeIdx >= 0) this.activeElapsed += dt;
+    for (let i = 0; i < this.seats.length; i++) {
+      if (i === activeIdx) {
+        if (i === this.mySeat && this.isMyTurn) {
+          const ratio = Math.max(0, this.timer / 30);
+          const col = ratio > 0.5 ? PAL.green : ratio > 0.25 ? PAL.gold : PAL.red;
+          this.seats[i].setTimer(ratio, col);
+        } else {
+          this.seats[i].setThinking(this.activeElapsed);
+        }
+      } else {
+        this.seats[i].setTimer(-1, 0);
+      }
+    }
+  }
+
+  public setMySeat(seat: number): void {
+    this.mySeat = seat;
+    if (this.state) this.refreshSeats();
+  }
+
+  // Keyboard shortcuts: F fold, C/Space check-or-call, R raise, A all-in,
+  // Enter next-hand. Each respects the same enabled/visible rules as the buttons.
+  public keyAction(key: string): void {
+    switch (key) {
+      case 'f': if (this.foldBtn.enabled) this.foldBtn.onClick?.(); break;
+      case 'c': case ' ':
+        if (this.checkBtn.visible && this.checkBtn.enabled) this.checkBtn.onClick?.();
+        else if (this.callBtn.visible && this.callBtn.enabled) this.callBtn.onClick?.();
+        break;
+      case 'r': if (this.raiseBtn.enabled) this.raiseBtn.onClick?.(); break;
+      case 'a': if (this.allinBtn.enabled) this.allinBtn.onClick?.(); break;
+      case 'enter': if (this.nextHandBtn.visible) this.nextHandBtn.onClick?.(); break;
+    }
+  }
+}
