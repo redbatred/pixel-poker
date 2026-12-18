@@ -239,7 +239,7 @@ func (h *Hub) handleRebuy(client *Client) {
 }
 
 // reconnectSeat lets a returning client (same player id) reclaim its seat, even
-// if it was handed to the AI on disconnect.
+// if it was handed to a bot on disconnect.
 func (h *Hub) reconnectSeat(client *Client, msg ClientMessage) {
 	if msg.Id == "" {
 		return
@@ -356,7 +356,7 @@ func (h *Hub) releaseSeat(client *Client) {
 	p := h.table.Players[seat]
 	if p != nil {
 		if h.gameStarted {
-			// Hand in progress — hand the seat to the AI so the table keeps moving.
+			// Hand in progress — hand the seat to a bot so the table keeps moving.
 			p.IsHuman = false
 			p.IsBot = true
 			p.Aggression = 0.3 + h.rng.Float64()*0.5

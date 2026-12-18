@@ -92,7 +92,7 @@ type Player struct {
 	TotalBet     int   `json:"totalBet"` // total committed this hand (for side pots)
 	HasActed     bool  `json:"hasActed"` // has acted in the current betting round
 	LastActionAt int64 `json:"lastActionAt"`
-	// Personality for AI.
+	// Bot personality, used by DecideAction.
 	Aggression float64 `json:"-"`
 	Tightness  float64 `json:"-"`
 	// Showdown result (filled at reveal).

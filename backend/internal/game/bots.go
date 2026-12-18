@@ -5,12 +5,12 @@ import (
 	"time"
 )
 
-// BotNames are names for AI players.
+// BotNames are the names given to bot opponents.
 var BotNames = []string{
 	"Rex", "Luna", "Vex", "Nyx", "Zed", "Kai", "Mira", "Jax", "Dax",
 }
 
-// NewBot creates an AI player with a randomized personality.
+// NewBot creates a bot opponent with a randomized personality.
 func NewBot(name string, seat, chips int, rng *rand.Rand) *Player {
 	p := NewPlayer("bot-"+name, name, seat, chips, false, rng.Intn(8))
 	p.Aggression = 0.2 + rng.Float64()*0.6 // 0.2..0.8
