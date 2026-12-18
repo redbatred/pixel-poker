@@ -1,0 +1,3 @@
+# `npm run build` in frontend/ writes the client to dist/, and the server embeds
+# it at compile time. It is build output, so it is not committed.
+dist/

@@ -13,6 +13,10 @@ import (
 	"github.com/redjonmezani/test_game/backend/internal/hub"
 )
 
+// The client build is written to assets/dist (see frontend/vite.config.ts) and
+// is not committed. assets/.gitignore is, so this pattern always matches and the
+// server still compiles before the client has been built.
+//
 //go:embed all:assets
 var frontendFS embed.FS
 
@@ -34,9 +38,12 @@ func main() {
 	mux.HandleFunc("/ws", server.HandleWS)
 
 	// Serve embedded frontend (production build).
-	assetsSub, err := fs.Sub(frontendFS, "assets")
+	assetsSub, err := fs.Sub(frontendFS, "assets/dist")
+	if err == nil {
+		_, err = fs.Stat(assetsSub, "index.html")
+	}
 	if err != nil {
-		log.Printf("warning: frontend assets not found: %v", err)
+		log.Printf("warning: client not built (run npm run build in frontend/): %v", err)
 	} else {
 		mux.Handle("/", cacheControl(http.FileServer(http.FS(assetsSub))))
 	}

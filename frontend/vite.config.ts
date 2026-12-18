@@ -3,7 +3,8 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   build: {
-    outDir: '../backend/assets',
+    // The server embeds this folder; it is build output and not committed.
+    outDir: '../backend/assets/dist',
     emptyOutDir: true,
     target: 'es2022',
     // Ship a single JS bundle (no lazy-loaded hashed chunks). This avoids the
