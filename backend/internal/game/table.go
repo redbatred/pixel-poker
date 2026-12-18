@@ -2,6 +2,7 @@ package game
 
 import (
 	"math/rand"
+	"slices"
 	"sort"
 	"time"
 )
@@ -622,8 +623,12 @@ func (t *Table) goToShowdown() {
 					w.WinAmount += amt
 					w.Chips += amt
 				}
+				// A player who takes several pot layers (main pot and side pots)
+				// is still one winner of the hand.
 				for _, seat := range pot.Winners {
-					t.Winners = append(t.Winners, seat)
+					if !slices.Contains(t.Winners, seat) {
+						t.Winners = append(t.Winners, seat)
+					}
 				}
 			}
 		}
