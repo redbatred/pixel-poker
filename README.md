@@ -1,188 +1,69 @@
-# 🃏 Pixel Poker — Texas Hold'em (Balatro-inspired)
+# Pixel Poker
 
-A pixelated Texas Hold'em poker card game for up to **9 players** (1 human + up to 8 bots), with a Balatro-inspired visual style, juicy animations, and full mobile responsiveness.
+![A hand of Pixel Poker: the flop is dealt and turned over, two bot opponents check, the player checks from the action bar, and the turn card flies out of the deck](docs/media/gameplay.gif)
 
-- **Frontend:** PixiJS v8 + TypeScript + Vite
-- **Backend:** Go (Golang) with WebSocket real-time communication
-- **Style:** Pixel-art assets generated programmatically, CRT shader, particle effects
-- **Deployment:** Single self-contained Go binary with embedded frontend
+Pixel Poker is a Texas Hold'em card game for the browser with a chunky pixel-art look. You sit down against up to eight bot opponents, each with its own playing style, or open the table to friends and play each other in real time. A Go server deals every hand and enforces the rules, and a PixiJS client animates it: cards fly out of the deck to each seat, chips slide into the pot, and the cards that won the hand light up at showdown. There are no image files. Every card, chip, avatar and piece of the room is drawn in code when the game loads, and the music and sound effects are synthesised in the browser with the Web Audio API.
 
----
+## Features
 
-## 🎮 Features
+- **Texas Hold'em rules.** Blinds, preflop, flop, turn, river and showdown, with fold, check, call, bet, raise and all-in. Side pots are built from what each player put in, so several all-ins at different stack sizes pay out correctly. Everyone starts with 1,000 chips, and the blinds start at 10/20 and rise every six hands.
+- **Bot opponents.** Play against 1 to 8 bots. Each bot gets its own aggression and tightness, then weighs its hand (a preflop rating of its hole cards, or its made hand after the flop) against the pot odds. Loose, aggressive bots sometimes bluff-raise. Bots take 0.8 to 3 seconds to act.
+- **Online table.** In online mode only people play. At least two players pick seats and start the game. If someone drops out mid-game, a bot takes their seat so the hand keeps moving, and refreshing the page gives the seat back.
+- **Game flow.** A 30-second turn clock checks or folds for you when it runs out. A readout shows your best hand as the board comes out, and a dealer button slides from seat to seat. When one player has all the chips, the game ends with a rematch option, and a busted player can rebuy.
+- **Card presets for practice.** In local games, the Cheats panel lets you choose your own, the bots' and the board's cards, to replay a spot. The server only accepts presets in local mode.
+- **Presentation.** The menu is a room that the camera pans and zooms across. There are emotes, a music loop with a jukebox visualiser, sound effects for every action and a CRT scanline overlay. Music, sound and the overlay can each be switched off. The layout adapts to desktop and to phones in portrait or landscape, and the keyboard works too: F folds, C or Space checks or calls, R raises, A goes all-in and Enter deals the next hand.
 
-### Gameplay
-- Full Texas Hold'em rules: preflop → flop → turn → river → showdown
-- Up to 9 players at the table (1 human + 8 bots)
-- Bots with personality-based decision making (tight, loose, aggressive, passive)
-- Side-pot calculation for all-in scenarios
-- Dealer button, small blind, big blind rotation
-- Fold / Check / Call / Raise / All-In actions
-- Hand evaluator supporting all 10 poker hand ranks (royal flush through high card)
+## Stack
 
-### Visuals & Animation (Balatro-style)
-- Pixel-art card backs, faces, chips, and UI generated at runtime (no external assets)
-- Card deal animations with arc trajectory
-- Card flip animations (3D-style scale trick)
-- Chip stack rendering with denominations
-- Player seat pulse on action
-- Winner confetti particle bursts
-- CRT scanline shader overlay
-- Smooth easing functions (outBack, outElastic, outCubic)
-- Screen shake on big events
+- **Client:** TypeScript, PixiJS 8 and Vite. Textures are drawn with PixiJS Graphics and baked once at startup. The UI font is Pixelify Sans from Google Fonts.
+- **Server:** Go 1.26 with gorilla/websocket. The built client is embedded in the server binary with `go:embed`.
+- **Tests:** Go unit tests for the hand evaluator and for the betting, showdown and side-pot logic.
+- **Hosting:** a multi-stage `Dockerfile` builds the client and the server into one small Alpine image, and `render.yaml` deploys it to Render.
 
-### Audio
-- Procedurally generated sound effects (Web Audio API)
-- Card deal/flip, chip bet, fold, check, raise, win, timer tick sounds
+## How it's built
 
-### Mobile & Responsive
-- Adaptive layout for portrait/landscape phones, tablets, and desktop
-- Touch-optimized controls with larger tap targets
-- Responsive seat positioning around an elliptical table
-- Resize handling with live re-layout
+```
+frontend/src
+  main.ts          Starts PixiJS, switches scenes, handles server messages, options and sign-in
+  scenes/          The menu room, the seat picker and the game table
+  entities/        Cards, seats, chip stacks, buttons, particles and the room around the table
+  systems/         Tweens and easing, responsive layout, the WebSocket client, music and sound
+  assets/          AssetGenerator, which draws every texture in code
+backend
+  main.go          Serves the embedded client and the /ws endpoint
+  internal/api     WebSocket upgrade and the read and write loops
+  internal/hub     The table everyone shares: seats, modes, turn prompts and bot timing
+  internal/game    Cards, deck, hand evaluator, player state, the table state machine and bots
+```
 
----
+- **The server is the authority.** Clients only send intents: take a seat, start, fold, call, raise. The hub checks that the sender holds the seat whose turn it is, and the table state machine validates the amount, moves the chips, deals and moves to the next street. A modified client can't act out of turn or see other players' hole cards before the showdown.
+- **A snapshot for each seat.** After every change the server sends each client a full table snapshot built for its seat. Other players' hole cards are blanked until showdown, and the best-hand readout is worked out for that seat only. The client compares each snapshot with the last one to decide what to animate: a new street, a bet, a reveal.
+- **One table, one lock.** The hub runs one table. Joins, leaves and broadcasts go through channels to a single goroutine, and message handling and timers take the hub's mutex, so only one goroutine touches the table at a time. A bot's move is scheduled with `time.AfterFunc`, and the bot checks that it is still its turn before acting.
+- **Hand evaluation.** The evaluator scores every five-card combination of the seven cards and packs the hand rank and its tiebreakers into one `int64`. Comparing two hands, including the ties that split a pot, is then a single integer comparison.
+- **One binary.** Vite writes the client to `backend/assets/dist`, which the Go binary embeds. Hashed assets are served as immutable and `index.html` as no-cache, so a redeploy never leaves a browser running stale code.
 
-## 🚀 Quick Start
+## Run locally
 
-### Prerequisites
-- **Go** 1.21+
-- **Node.js** 18+ and npm
+You need Node 20 or later and Go 1.26.
 
-### Development
-
-**1. Build the frontend:**
 ```bash
 cd frontend
-npm install
-npm run build
-```
-This outputs the production bundle into `backend/assets/`.
-
-**2. Run the backend (serves frontend + WebSocket):**
-```bash
-cd backend
-go run .
-```
-Open `http://localhost:8080` in your browser.
-
-### Frontend Dev Server (hot reload)
-```bash
-cd frontend
-npm run dev
-```
-Then run the backend separately (`cd backend && go run .`) and open the Vite dev URL. The frontend will connect to `ws://localhost:8080/ws` by default.
-
-### Single Binary (Production)
-```bash
-cd frontend && npm run build
-cd ../backend && go build -o pixel-poker .
-./pixel-poker --port=8080
-```
-The resulting `pixel-poker` binary contains the entire game (frontend embedded) — just ship one file.
-
----
-
-## 🏗️ Architecture
-
-```
-Test_Game/
-├── backend/
-│   ├── main.go                    # Entry point, embeds frontend, serves HTTP + WS
-│   ├── go.mod
-│   ├── assets/                    # Frontend build output (embedded via go:embed)
-│   └── internal/
-│       ├── api/handlers.go        # WebSocket upgrade + connection handling
-│       ├── hub/hub.go             # Game orchestration, bot scheduling, state broadcast
-│       └── game/
-│           ├── card.go            # Card type + JSON
-│           ├── deck.go            # 52-card deck, shuffle
-│           ├── evaluator.go       # 7-card best hand evaluator
-│           ├── player.go          # Player state, chips, bets
-│           ├── table.go           # Table state machine, betting rounds, side pots
-│           ├── evaluator_test.go  # Unit tests
-│           └── table_test.go      # Side pot / betting tests
-├── frontend/
-│   ├── index.html
-│   ├── package.json
-│   ├── vite.config.ts
-│   ├── tsconfig.json
-│   └── src/
-│       ├── main.ts                # App bootstrap, Pixi app, scene management
-│       ├── types.ts               # Shared TS types matching backend protocol
-│       ├── assets/AssetGenerator.ts  # Procedural pixel-art texture generation
-│       ├── entities/
-│       │   ├── Card.ts            # Card sprite + flip/deal animations
-│       │   ├── PlayerSeat.ts      # Player avatar, cards, chips, timer ring
-│       │   ├── ChipStack.ts       # Stacked chip rendering
-│       │   ├── Button.ts          # Pixel-style buttons
-│       │   └── ParticleSystem.ts  # Confetti / burst particles
-│       ├── systems/
-│       │   ├── AnimationManager.ts # Tween engine with easings
-│       │   ├── LayoutManager.ts    # Responsive seat/table layout
-│       │   ├── WSClient.ts         # WebSocket client + reconnect
-│       │   └── AudioSystem.ts      # Procedural Web Audio SFX
-│       ├── scenes/
-│       │   ├── MenuScene.ts        # Title screen, bot count selection
-│       │   └── GameScene.ts        # Main poker table
-│       └── shaders/crt.ts          # CRT scanline filter
+npm ci
+npm run build   # writes the client to backend/assets/dist
+cd ../backend
+go run .        # the game on http://localhost:8080
 ```
 
-### Communication Protocol
+Open http://localhost:8080, choose a name and pick **Play local**. To play online, open the game in a second browser window, then have both players pick **Play online** and take a seat.
 
-**Client → Server (`ClientMessage`):**
-| type | fields | description |
-|------|--------|-------------|
-| `start` | `numBots` | Start a new game with N bots |
-| `action` | `action`, `amount` | Player action (fold/check/call/raise/allin) |
-| `nextHand` | — | Request next hand after handover |
+`scripts/build-and-run.sh` does both builds and starts the server in one step. For hot reload, run `npm run dev` in `frontend/` while the Go server is running. Vite serves the client on http://localhost:5173 and passes `/ws` through to the server.
 
-**Server → Client (`ServerMessage`):**
-| type | fields | description |
-|------|--------|-------------|
-| `welcome` | `seat`, `message` | Initial seat assignment |
-| `state` | `state` (TableState) | Full table snapshot |
-| `yourTurn` | `toCall`, `minRaise`, `maxBet` | Prompt player to act |
+`go test ./...` in `backend/` runs the tests. [DEPLOY.md](DEPLOY.md) covers hosting on Render or on your own machine.
 
----
+## Play
 
-## 🎨 Asset Generation
+Play it at https://pixel-poker.onrender.com. It runs on a free Render instance that sleeps when idle, so the first visit can take up to a minute to load. The server runs one shared table, so if someone is already mid-game you wait in the lobby until they leave.
 
-All pixel-art assets are generated **programmatically** at runtime via `AssetGenerator.ts` — no image files needed. This includes:
-- 52 card faces (rank + suit glyphs in pixel font)
-- Card backs with crosshatch pattern
-- 6 chip denominations (white/red/blue/green/black/gold)
-- Felt texture (tiling noise)
-- Button states (normal/hover/pressed/disabled)
-- Player avatars (9 unique pixel faces)
+## Licence
 
----
-
-## 📱 Mobile Support
-
-- Responsive `LayoutManager` recomputes seat positions on resize
-- Touch events wired for all buttons and the raise slider
-- Portrait mode stacks UI vertically; landscape uses the full table
-- Pixel ratios handled for crisp rendering on retina displays
-
----
-
-## 🧪 Testing
-
-```bash
-# Backend unit tests
-cd backend && go test ./...
-```
-
-Tests cover:
-- Hand evaluation (all 10 ranks, tiebreakers, kickers)
-- Side pot calculation with multiple all-ins
-- Betting round progression
-
----
-
-## ⚙️ Configuration
-
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--port` | `8080` | Server listen port |
+Copyright © 2026 Redjon Mezani. All rights reserved. The source is published so it can be read and evaluated. See [LICENSE](LICENSE).
