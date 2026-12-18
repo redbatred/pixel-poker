@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/redjonmezani/test_game/backend/internal/game"
+	"github.com/redbatred/pixel-poker/backend/internal/game"
 )
 
 // ClientMessage is a message received from a client.

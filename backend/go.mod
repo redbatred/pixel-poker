@@ -1,4 +1,4 @@
-module github.com/redjonmezani/test_game/backend
+module github.com/redbatred/pixel-poker/backend
 
 go 1.26
 

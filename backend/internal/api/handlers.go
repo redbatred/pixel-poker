@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"github.com/gorilla/websocket"
-	"github.com/redjonmezani/test_game/backend/internal/hub"
+	"github.com/redbatred/pixel-poker/backend/internal/hub"
 )
 
 var upgrader = websocket.Upgrader{

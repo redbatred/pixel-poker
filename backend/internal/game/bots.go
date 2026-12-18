@@ -164,7 +164,7 @@ func estimateStrength(p *Player, community []Card) float64 {
 	base := float64(r.Rank) / 9.0 // 0..1
 	// Add tiebreak influence (high card).
 	if len(r.Tiebreaks) > 0 {
-		base += (float64(r.Tiebreaks[0])-2)/12 * 0.05
+		base += (float64(r.Tiebreaks[0]) - 2) / 12 * 0.05
 	}
 	if base > 1 {
 		base = 1

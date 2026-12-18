@@ -9,8 +9,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/redjonmezani/test_game/backend/internal/api"
-	"github.com/redjonmezani/test_game/backend/internal/hub"
+	"github.com/redbatred/pixel-poker/backend/internal/api"
+	"github.com/redbatred/pixel-poker/backend/internal/hub"
 )
 
 // The client build is written to assets/dist (see frontend/vite.config.ts) and
