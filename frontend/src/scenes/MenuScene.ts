@@ -26,7 +26,7 @@ function hslToHex(h: number, s: number, l: number): number {
   return (f(0) << 16) | (f(8) << 8) | f(4);
 }
 
-// An interactive "casino lounge" main menu. Stations are laid out along a room;
+// An interactive "lounge" main menu. Stations are laid out along a room;
 // choosing an option pans/zooms a virtual camera to that station, and the focused
 // object comes alive. The camera is implemented by transforming a world container.
 export class MenuScene extends Container {

@@ -2,7 +2,7 @@ import { Application, Container, Graphics, RenderTexture, Text, Texture } from '
 
 // Runtime texture generator. Everything the game draws — cards, chips, the felt,
 // avatars, particles — is baked here into GPU textures at boot, so the game ships
-// with zero external image assets. The look is a clean, chunky, "roguelike casino"
+// with zero external image assets. The look is a clean, chunky card-room
 // aesthetic inspired by Balatro: cream cards with bold pips, an ornate red card
 // back, neon-edged chips, and a worn green felt.
 
@@ -232,7 +232,7 @@ export class AssetGenerator {
       // Body
       g.circle(r, r, r).fill(ch.edge);
       g.circle(r, r, r - 1.5).fill(ch.base);
-      // Edge spots (classic casino chip pattern)
+      // Edge spots (the classic poker chip pattern)
       const spots = 8;
       for (let a = 0; a < spots; a++) {
         const ang = (a / spots) * Math.PI * 2 + 0.2;
@@ -353,7 +353,7 @@ export class AssetGenerator {
     this.bake('felt', c, w, h, 1);
   }
 
-  // ---- Faded casino emblem printed in the felt (drawn in white, tinted/faded
+  // ---- Faded emblem printed in the felt (drawn in white, tinted/faded
   //      when placed) -------------------------------------------------------
   private generateTableEmblem(): void {
     const size = 240, r = size / 2;

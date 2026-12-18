@@ -4,7 +4,7 @@ import { AudioSystem } from '../systems/AudioSystem';
 
 interface Ember { spr: Sprite; vx: number; vy: number; life: number; max: number; }
 
-// A believable casino back-room the poker table sits inside. Renders behind the
+// A believable card room the poker table sits inside. Renders behind the
 // table so floor furniture tucks behind the players. Pieces are chunky 2.5D /
 // isometric objects with cast shadows, placed where they'd really stand — signs
 // and art on the back wall; jukebox, bar, slot machine, clock, plant and lamp on

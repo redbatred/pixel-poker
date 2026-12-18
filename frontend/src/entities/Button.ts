@@ -3,7 +3,7 @@ import { AssetGenerator, PAL } from '../assets/AssetGenerator';
 
 type Variant = 'primary' | 'danger' | 'neutral' | 'gold';
 
-// A chunky roguelike-casino button drawn entirely with Graphics so it stays
+// A chunky card-room button drawn entirely with Graphics so it stays
 // crisp at any width. The label is rendered "etched" (a dark engraved groove
 // plus a light bottom sheen) and auto-scales to always fit inside the button.
 export class PixiButton extends Container {

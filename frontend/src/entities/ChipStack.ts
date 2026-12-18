@@ -1,7 +1,7 @@
 import { Container, Sprite, Text } from 'pixi.js';
 import { AssetGenerator } from '../assets/AssetGenerator';
 
-// Casino denominations (white $1, red $5, green $25, black $100) so the visible
+// Standard chip denominations (white $1, red $5, green $25, black $100) so the visible
 // stack size scales naturally with the amount.
 const CHIP_NAMES = ['chipWhite', 'chipRed', 'chipGreen', 'chipBlack'];
 const CHIP_VALUES = [1, 5, 25, 100];
